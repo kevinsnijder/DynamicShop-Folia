@@ -244,6 +244,10 @@ evenmorefish:
   # Multiplies every fish's EvenMoreFish worth. economy.whole-coins rounds each fish down,
   # to at least 1 coin.
   price-multiplier: 1.0
+  # List every sellable fish on the website under "Fish", with its length range and the sell
+  # price for each length. Fish with a custom item (Oraxen/Nexo) show web/custom-items/<id>.png
+  # when that file exists, e.g. web/custom-items/emf_nemo.png for oraxen:emf_nemo.
+  show-on-website: true
 
 # ================================================================
 # CROSS-SERVER SYNC (P2P JeroMQ)

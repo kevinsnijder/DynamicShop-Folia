@@ -25,6 +25,11 @@ function money(n,numberText){
   const singular=currency.singularName||'coin',plural=currency.pluralName||'coins';
   return template.replaceAll('<money>',amount).replaceAll('<currency>',Math.abs(n)===1?singular:plural).replaceAll('<currency_singular>',singular).replaceAll('<currency_plural>',plural).replaceAll('<icon>',currency.icon?CURRENCY_ICON_MARK:'').trim();
 }
+/** Sell price text; a fish shows the range from its shortest to its longest catch. */
+function sellText(item){if(item?.kind!=='fish'||item.sellMax==null||item.sellMax===item.sell)return money(item?.sell);const digits=website?.currency?.wholeCoins?0:2,format=n=>n.toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});return money(item.sellMax,format(item.sell)+'–'+format(item.sellMax))}
+function buyText(item){return item?.kind==='fish'?'Not sold':money(item?.buy)}
+/** What one fish of this length sells for, rounded like the in-game /sell. */
+function fishPrice(item,length){if(item.fixedPrice)return item.sell;const value=length*item.pricePerCm;if(!(value>0))return 0;return website?.currency?.wholeCoins?Math.max(1,Math.floor(value+1e-9)):value}
 /** Swaps the currency icon marker in rendered text for the configured icon image; SVG text and attributes just drop it. */
 function showCurrencyIcons(root){
   const src=website?.currency?.icon;
@@ -52,10 +57,10 @@ new MutationObserver(records=>{
 }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 
 function notify(text){$('toast').textContent=text;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2700)}
-function stockText(item){if(item.kind==='special')return 'Always available';if(item.kind==='playershop')return item.stock+' items in listing';return item.disabled?'Trading disabled':item.stock==null?'Stock unavailable':item.stock<=0?'Out of stock':item.stock.toLocaleString()+' in stock'}
+function stockText(item){if(item.kind==='special')return 'Always available';if(item.kind==='fish')return item.fixedPrice?'Caught by fishing':'Caught by fishing · priced by length';if(item.kind==='playershop')return item.stock+' items in listing';return item.disabled?'Trading disabled':item.stock==null?'Stock unavailable':item.stock<=0?'Out of stock':item.stock.toLocaleString()+' in stock'}
 function render(){
   const search=$('search').value.toLowerCase().replaceAll('_',' ').trim();
-  let visible=items.filter(i=>(category==='All'||i.categoryId===category)&&i.name.toLowerCase().includes(search)&&(page!=='favorites'||watched.has(i.id))&&(!$('hideOutOfStock').checked||i.kind==='special'||(i.stock!=null&&i.stock>0)));
+  let visible=items.filter(i=>(category==='All'||i.categoryId===category)&&i.name.toLowerCase().includes(search)&&(page!=='favorites'||watched.has(i.id))&&(!$('hideOutOfStock').checked||i.kind==='special'||i.kind==='fish'||(i.stock!=null&&i.stock>0)));
   const sort=$('sort').value;
   if(sort==='low'||sort==='high') visible.sort((a,b)=>(a.buy==null)!==(b.buy==null)?(a.buy==null?1:-1):sort==='low'?a.buy-b.buy:b.buy-a.buy);
   if(sort==='name') visible.sort((a,b)=>a.name.localeCompare(b.name));
@@ -64,7 +69,7 @@ function render(){
   $('empty').hidden=visible.length>0;
   $('emptyText').textContent=page==='favorites'&&!watched.size?'Tap the heart on an item to keep it close.':'Try another name or category.';
   const shown=visible.slice(0,visibleLimit);
-  $('itemGrid').innerHTML=shown.map(i=>`<article class="item-card ${i.disabled?'unavailable':''}"><button class="watch-button ${watched.has(i.id)?'active':''}" data-watch="${escapeText(i.id)}" aria-label="${watched.has(i.id)?'Remove':'Add'} ${escapeText(i.name)} ${watched.has(i.id)?'from':'to'} watchlist" aria-pressed="${watched.has(i.id)}">${icon('heart')}</button><button class="card-open" data-open="${escapeText(i.id)}" aria-label="View ${escapeText(i.name)}"><div class="card-art" style="--tint:#263c34">${i.disabled?'<span class="tag disabled-tag">UNAVAILABLE</span>':i.tag?`<span class="tag ${i.category==='Custom'?'custom':''}">${i.tag}</span>`:''}${art(i.id)}</div><div class="card-info"><span class="card-category">${escapeText(i.category)}</span><h3>${escapeText(i.name)}</h3><div class="card-prices"><div><span class="price-label">BUY</span><strong>${escapeText(money(i.buy))}</strong></div><div><span class="price-label">SELL</span><strong>${escapeText(money(i.sell))}</strong></div></div></div><div class="card-bottom"><span>${i.stock>0&&!i.disabled?'<i class="green-dot"></i>':''}${stockText(i)}</span><span>View item ↗</span></div></button></article>`).join('');
+  $('itemGrid').innerHTML=shown.map(i=>`<article class="item-card ${i.disabled?'unavailable':''}"><button class="watch-button ${watched.has(i.id)?'active':''}" data-watch="${escapeText(i.id)}" aria-label="${watched.has(i.id)?'Remove':'Add'} ${escapeText(i.name)} ${watched.has(i.id)?'from':'to'} watchlist" aria-pressed="${watched.has(i.id)}">${icon('heart')}</button><button class="card-open" data-open="${escapeText(i.id)}" aria-label="View ${escapeText(i.name)}"><div class="card-art" style="--tint:#263c34">${i.disabled?'<span class="tag disabled-tag">UNAVAILABLE</span>':i.tag?`<span class="tag ${i.category==='Custom'?'custom':''}">${i.tag}</span>`:''}${art(i.id)}</div><div class="card-info"><span class="card-category">${escapeText(i.rarity?i.category+' · '+i.rarity:i.category)}</span><h3>${escapeText(i.name)}</h3><div class="card-prices"><div><span class="price-label">BUY</span><strong>${escapeText(buyText(i))}</strong></div><div><span class="price-label">SELL</span><strong>${escapeText(sellText(i))}</strong></div></div></div><div class="card-bottom"><span>${i.stock>0&&!i.disabled?'<i class="green-dot"></i>':''}${stockText(i)}</span><span>View item ↗</span></div></button></article>`).join('');
   $('loadMore').hidden=shown.length>=visible.length;
   $('catalogProgress').textContent=visible.length?'Showing '+shown.length+' of '+visible.length.toLocaleString()+' items':'';
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openItem(b.dataset.open));

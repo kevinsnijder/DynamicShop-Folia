@@ -16,7 +16,32 @@ async function api(path,{method='GET',body,auth=false,signal}={}){
   return result;
 }
 function art(id){const item=items.find(i=>i.id===id);const raw=item?.imageUrl||(/^\w+$/.test(id)?'https://mc.nerothe.com/img/1.21/minecraft_'+id.toLowerCase()+'.png':'');let url='';try{const parsed=new URL(raw,location.href);if(['http:','https:'].includes(parsed.protocol))url=parsed.href}catch{}return url?`<img class="pixel-item" src="${escapeText(url)}" alt="" aria-hidden="true" loading="lazy" onerror="this.hidden=true">`:'<span class="missing-art">'+icon('cube')+'</span>'}
-function mapItem(raw){return {...raw,id:raw.item,name:raw.displayName||raw.item,category:raw.categoryDisplayName||raw.category,categoryId:raw.category,historyId:raw.historyId||raw.item,kind:raw.kind||'material',buy:raw.buyDisabled?null:raw.buyPrice,sell:raw.sellDisabled?null:raw.sellPrice,desc:raw.kind==='playershop'?'Player listing by '+raw.seller+'. Price is for the full listing.':'Current prices from your server. Complete purchases and sales in game.',disabled:!!raw.disabled};}
+function mapItem(raw){return {...raw,id:raw.item,name:raw.displayName||raw.item,category:raw.categoryDisplayName||raw.category,categoryId:raw.category,historyId:raw.historyId||raw.item,kind:raw.kind||'material',buy:raw.buyDisabled?null:raw.buyPrice,sell:raw.sellDisabled?null:raw.sellPrice,sellMax:raw.sellPriceMax??null,desc:raw.kind==='playershop'?'Player listing by '+raw.seller+'. Price is for the full listing.':raw.kind==='fish'?fishDescription(raw):'Current prices from your server. Complete purchases and sales in game.',disabled:!!raw.disabled};}
+const lengthText=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:1})+' cm';
+/** Explains how a fish is priced: one fixed price, or more for a longer catch. */
+function fishDescription(raw){const name=raw.displayName||'fish',range=raw.minLength===raw.maxLength?lengthText(raw.minLength):lengthText(raw.minLength)+' to '+lengthText(raw.maxLength);return raw.fixedPrice?'Caught while fishing. Every '+name+' sells for the same price, whatever its length. Sell it with /sell in game.':'Caught while fishing, '+range+' long. The longer the fish, the more it sells for. Sell it with /sell in game.'}
+let defaultIngameNote=null;
+/** Shows the fish-only parts of the item dialog for fish and the market parts for everything else. */
+function showFishDetails(fish){
+ $('priceHistoryChart').closest('section').hidden=fish;document.querySelector('#itemDialog .item-transactions').hidden=fish;
+ document.querySelector('#itemDialog .quantity-row').hidden=fish;document.querySelector('#itemDialog .trade-total').hidden=fish;$('fishSizes').hidden=!fish;
+ const stockLabel=document.querySelector('#itemDialog .stock-row span');stockLabel.lastChild.nodeValue=fish?' How to get it':' Available stock';
+ const note=document.querySelector('#itemDialog .ingame-note p');defaultIngameNote??=note.innerHTML;
+ note.innerHTML=fish?'Caught one? Sell it with <strong>/sell</strong> in game.<small>Fish are not stocked: their price only depends on their length.</small>':defaultIngameNote;
+}
+/** Draws the sell price for every length a fish can have, with a slider to read one length. */
+function renderFishSizes(){
+ const fish=selected,min=fish.minLength,max=fish.maxLength;
+ if(fish.fixedPrice||!(max>min)){$('fishSizeChart').innerHTML='<div class="history-empty">'+escapeText(fish.fixedPrice?'Every '+fish.name+' sells for '+money(fish.sell)+', whatever its length.':'Every '+fish.name+' is '+lengthText(min)+' long and sells for '+money(fish.sell)+'.')+'</div>';$('fishSizeReadout').innerHTML='';return}
+ const steps=Math.min(400,Math.max(2,Math.round((max-min)*10))),points=Array.from({length:steps+1},(_,i)=>{const length=Math.round((min+(max-min)*i/steps)*10)/10;return {length,price:fishPrice(fish,length)}});
+ const w=420,h=202,left=62,right=12,top=15,bottom=27,low=Math.min(...points.map(p=>p.price)),high=Math.max(...points.map(p=>p.price)),floor=Math.max(0,low-(high-low)*.1),ceil=high+(high-low)*.1||high+1;
+ const x=length=>left+(length-min)/(max-min)*(w-left-right),y=v=>top+(ceil-v)/(ceil-floor||1)*(h-top-bottom);
+ const path=points.map((p,i)=>(i?'L':'M')+x(p.length).toFixed(1)+','+y(p.price).toFixed(1)).join(' ');
+ const grid=Array.from({length:4},(_,i)=>{const v=floor+(ceil-floor)*i/3;return `<line class="history-gridline" x1="${left}" x2="${w-right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left-8}" y="${y(v)+3}" text-anchor="end">${escapeText(money(v))}</text>`}).join('');
+ $('fishSizeChart').innerHTML=`<svg class="history-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Sell price of ${escapeText(fish.name)} by length">${grid}<path d="${path}" class="history-sell-line"/><circle cx="${x(min)}" cy="${y(points[0].price)}" r="2.5" class="history-sell-dot"/><circle cx="${x(max)}" cy="${y(points.at(-1).price)}" r="2.5" class="history-sell-dot"/><line id="fishSizeCursor" y1="${top}" y2="${h-bottom}" class="history-cursor"/><text x="${left}" y="${h-5}">${escapeText(lengthText(min))}</text><text x="${w-right}" y="${h-5}" text-anchor="end">${escapeText(lengthText(max))}</text></svg><input id="fishSizePoint" class="history-slider" type="range" min="0" max="${steps}" value="${Math.round(steps/2)}" aria-label="Pick a fish length">`;
+ function show(i){const p=points[i];$('fishSizeCursor').setAttribute('x1',x(p.length));$('fishSizeCursor').setAttribute('x2',x(p.length));$('fishSizeReadout').innerHTML=`<span>${escapeText(lengthText(p.length))} long</span><strong class="history-sell-value">Sells for ${escapeText(money(p.price))}</strong>`;$('fishSizePoint').value=i;$('fishSizePoint').setAttribute('aria-valuetext',lengthText(p.length)+', sells for '+money(p.price))}
+ $('fishSizePoint').oninput=e=>show(Number(e.target.value));const svg=$('fishSizeChart').querySelector('svg');svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*w;show(Math.max(0,Math.min(steps,Math.round((px-left)/(w-left-right)*steps))))};show(Math.round(steps/2));
+}
 function refreshCategories(){
  const categories=[...new Map(items.map(i=>[i.categoryId,i.category])).entries()];
  if(category!=='All'&&!categories.some(([id])=>id===category))category='All';
@@ -49,8 +74,10 @@ function renderTrades(){activityRender()}
 function openItem(id){
  window.dispatchEvent(new Event("usage-item-open"));
  selected=items.find(i=>i.id===id);if(!selected)return;
- $('detailArt').innerHTML=art(selected.id);$('detailCategory').textContent=selected.category;$('detailName').textContent=selected.name;$('detailDescription').textContent=selected.desc;
- $('detailBuy').textContent=money(selected.buy);$('detailSell').textContent=money(selected.sell);$('detailStock').textContent=selected.kind==='special'?'Always available':selected.stock==null?'Unavailable':selected.stock.toLocaleString()+' items';
+ const fish=selected.kind==='fish';
+ $('detailArt').innerHTML=art(selected.id);$('detailCategory').textContent=selected.rarity?selected.category+' · '+selected.rarity:selected.category;$('detailName').textContent=selected.name;$('detailDescription').textContent=selected.desc;
+ $('detailBuy').textContent=buyText(selected);$('detailSell').textContent=sellText(selected);$('detailStock').textContent=fish?'Caught by fishing':selected.kind==='special'?'Always available':selected.stock==null?'Unavailable':selected.stock.toLocaleString()+' items';
+ showFishDetails(fish);if(fish)renderFishSizes();
  $('quantity').value=1;const disabled=selected.buy==null||selected.kind==='playershop';for(const id of ['quantity','increase','decrease'])$(id).disabled=disabled;
  updateTotal();updateWatchButton();renderPriceHistory('7d');renderItemTransactions();$('itemDialog').showModal();document.body.style.overflow='hidden';
 }

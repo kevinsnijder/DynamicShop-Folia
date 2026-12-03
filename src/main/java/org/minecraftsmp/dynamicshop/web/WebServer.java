@@ -23,6 +23,7 @@ import org.minecraftsmp.dynamicshop.DynamicShop;
 import org.minecraftsmp.dynamicshop.category.ItemCategory;
 import org.minecraftsmp.dynamicshop.managers.CategoryConfigManager;
 import org.minecraftsmp.dynamicshop.managers.ConfigCacheManager;
+import org.minecraftsmp.dynamicshop.managers.EvenMoreFishWrapper;
 import org.minecraftsmp.dynamicshop.managers.ShopDataManager;
 import org.minecraftsmp.dynamicshop.models.PlayerShopListing;
 import org.minecraftsmp.dynamicshop.transactions.Transaction;
@@ -2363,6 +2364,11 @@ public class WebServer {
                                                 + ".png");
                                 list.add(row);
                             }
+                            if (plugin.getConfig().getBoolean("evenmorefish.show-on-website", true)) {
+                                for (var fish : EvenMoreFishWrapper.species()) {
+                                    list.add(buildFishCatalogMap(fish));
+                                }
+                            }
                             list.sort(
                                     Comparator.comparing(
                                             m -> String.valueOf(m.get("displayName")),
@@ -2370,6 +2376,45 @@ public class WebServer {
                             return list;
                         });
         if (result != null) ctx.json(result);
+    }
+
+    /**
+     * Website catalog row for an EvenMoreFish fish: sell-only, priced by length. sellPrice and
+     * sellPriceMax are the payouts for the shortest and longest catch; the page works out the
+     * price for any length in between from pricePerCm. Fish with a custom item take their picture
+     * from web/custom-items/&lt;id&gt;.png, vanilla items from the usual item images.
+     */
+    static Map<String, Object> buildFishCatalogMap(EvenMoreFishWrapper.Species fish) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("item", fish.key());
+        row.put("displayName", fish.name());
+        row.put("category", "FISH");
+        row.put("categoryDisplayName", "Fish");
+        row.put("kind", "fish");
+        row.put("rarity", fish.rarity());
+        row.put("buyPrice", null);
+        row.put("buyDisabled", true);
+        row.put("sellPrice", fish.minPrice());
+        row.put("sellPriceMax", fish.maxPrice());
+        row.put("stock", null);
+        row.put("minLength", fish.minLength());
+        row.put("maxLength", fish.maxLength());
+        row.put("pricePerCm", fish.pricePerCm());
+        row.put("fixedPrice", fish.fixedPrice());
+        row.put("historyId", fish.key());
+        row.put("imageUrl", fishImageUrl(fish.itemId()));
+        return row;
+    }
+
+    /** Picture for a fish's item: a file in web/custom-items for custom items, else the vanilla image. */
+    static String fishImageUrl(String itemId) {
+        String id = itemId == null ? "COD" : itemId;
+        int colon = id.indexOf(':');
+        if (colon >= 0) {
+            String name = id.substring(colon + 1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+            return "custom-items/" + name + ".png";
+        }
+        return "https://mc.nerothe.com/img/1.21/minecraft_" + id.toLowerCase(Locale.ROOT) + ".png";
     }
 
     private void handleWebsiteActivity(Context ctx) {

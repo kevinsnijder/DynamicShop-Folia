@@ -150,6 +150,7 @@ public class WebServer {
             app.post("/api/usage/event", ctx -> handleUsageEvent(ctx, usageMetrics));
             app.get("/api/market/catalog", this::handleWebsiteCatalog);
             app.get("/api/market/activity", this::handleWebsiteActivity);
+            app.get("/api/market/quote/{item}", this::handleMarketQuote);
             app.get(
                     "/admin.html",
                     ctx -> {
@@ -2388,6 +2389,90 @@ public class WebServer {
                             return list;
                         });
         if (result != null) ctx.json(result);
+    }
+
+    /** Largest quantity the website calculator prices: a full inventory of 36 stacks. */
+    static final int MAX_QUOTE_AMOUNT = 2304;
+
+    /**
+     * Reads the website calculator's quantity and keeps it between 1 and a full inventory.
+     * Anything that is not a whole number counts as 1.
+     */
+    static int quoteAmount(String raw) {
+        if (raw == null) return 1;
+        try {
+            return Math.max(1, Math.min(MAX_QUOTE_AMOUNT, Integer.parseInt(raw.trim())));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /**
+     * Prices a purchase of several items for the website calculator with the same dynamic-pricing
+     * integral the in-game shop charges, so every item bought raises the price of the next one.
+     * Answers 404 for items the shop does not sell; buyTotal is null when the item cannot be
+     * bought, and buyLimit says how many can be bought right now (null when there is no limit).
+     */
+    private void handleMarketQuote(Context ctx) {
+        String item = ctx.pathParam("item");
+        int amount = quoteAmount(ctx.queryParam("amount"));
+        ctx.header("Cache-Control", "no-store");
+        Map<String, Object> result =
+                callSyncAdminTask(
+                        ctx,
+                        () -> {
+                            if (item.startsWith("special:")) {
+                                String id = item.substring("special:".length());
+                                var special = plugin.getSpecialShopManager().getSpecialItem(id);
+                                if (special == null
+                                        || !special.isTradeItem()
+                                        || plugin.getSpecialShopManager()
+                                                .isTradeDisabled(id, "disabled")) return null;
+                                Material mat =
+                                        special.getMaterial() != null
+                                                ? special.getMaterial()
+                                                : special.getDisplayMaterial();
+                                boolean buyable =
+                                        !plugin.getSpecialShopManager()
+                                                        .isTradeDisabled(id, "disable-buy")
+                                                && ShopDataManager.canBuyVariant(id, mat, 1);
+                                double total =
+                                        ShopDataManager.getTotalVariantBuyCost(
+                                                id, mat, special.getPrice(), amount);
+                                return quoteMap(
+                                        item,
+                                        amount,
+                                        buyable ? total : -1.0,
+                                        ShopDataManager.getVariantBuyLimit(id, mat));
+                            }
+                            Material mat = Material.matchMaterial(item);
+                            if (mat == null
+                                    || ShopDataManager.isItemDisabled(mat)
+                                    || ShopDataManager.getBasePrice(mat) < 0) return null;
+                            boolean buyable =
+                                    !ShopDataManager.isBuyDisabled(mat) && ShopDataManager.canBuy(mat);
+                            return quoteMap(
+                                    item,
+                                    amount,
+                                    buyable ? ShopDataManager.getTotalBuyCost(mat, amount) : -1.0,
+                                    ShopDataManager.getBuyLimit(mat));
+                        });
+        if (ctx.status().getCode() >= 400) return;
+        if (result == null) {
+            ctx.status(404).json(Map.of("error", "Item not sold in this shop"));
+            return;
+        }
+        ctx.json(result);
+    }
+
+    /** Builds the calculator answer; a negative total means the item cannot be bought. */
+    static Map<String, Object> quoteMap(String item, int amount, double buyTotal, int buyLimit) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("item", item);
+        row.put("amount", amount);
+        row.put("buyTotal", buyTotal < 0 ? null : buyTotal);
+        row.put("buyLimit", buyLimit == Integer.MAX_VALUE ? null : buyLimit);
+        return row;
     }
 
     /**

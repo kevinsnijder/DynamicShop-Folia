@@ -78,6 +78,7 @@ function openItem(id){
  $('detailArt').innerHTML=art(selected.id);$('detailCategory').textContent=selected.rarity?selected.category+' · '+selected.rarity:selected.category;$('detailName').textContent=selected.name;$('detailDescription').textContent=selected.desc;
  $('detailBuy').textContent=buyText(selected);$('detailSell').textContent=sellText(selected);$('detailStock').textContent=fish?'Caught by fishing':selected.kind==='special'?'Always available':selected.stock==null?'Unavailable':selected.stock.toLocaleString()+' items';
  showFishDetails(fish);if(fish)renderFishSizes();
+ const buyable=selected.buy!=null;document.querySelector('#itemDialog .quantity-row').hidden=!buyable;document.querySelector('#itemDialog .trade-total').hidden=!buyable;
  $('quantity').value=1;const disabled=selected.buy==null||selected.kind==='playershop';for(const id of ['quantity','increase','decrease'])$(id).disabled=disabled;
  updateTotal();updateWatchButton();renderPriceHistory('7d');renderItemTransactions();$('itemDialog').showModal();document.body.style.overflow='hidden';
 }
@@ -105,7 +106,26 @@ function renderPriceHistory(range='7d'){
  function show(i){const p=points[i],label=new Date(p.date).toLocaleString();$('historyCursor').setAttribute('x1',x(i));$('historyCursor').setAttribute('x2',x(i));$('historyReadout').innerHTML=`<span>${escapeText(label)}</span><strong class="history-buy-value">Buy ${escapeText(price(p.buy))}</strong><strong class="history-sell-value">Sell ${escapeText(price(p.sell))}</strong>`;$('historyPoint').value=i;$('historyPoint').setAttribute('aria-valuetext',label+', buy '+price(p.buy)+', sell '+price(p.sell))}
  $('historyPoint').oninput=e=>show(Number(e.target.value));const svg=$('priceHistoryChart').querySelector('svg');svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*w;show(points.reduce((best,p,i)=>Math.abs(x(i)-px)<Math.abs(x(best)-px)?i:best,0))};show(points.length-1);
 }
-function updateTotal(){const n=Math.max(1,Math.min(2304,Math.floor(+$('quantity').value||1)));$('quantity').value=n;$('quantitySummary').textContent=selected.kind==='playershop'?'Price for this listing':'Estimate for '+n+' items';$('tradeTotal').textContent=money(selected.buy==null?null:selected.kind==='playershop'?selected.buy:n*selected.buy);$('quantitySummary').title='Estimate using the current single-item quote. In-game dynamic pricing may change the final total.'}
+let quoteTimer=null,quoteTicket=0;
+/** Writes the calculator total and its label, for example "Total for 64 items". */
+function showTotal(label,total,busy=false){$('quantitySummary').textContent=label;$('tradeTotal').textContent=busy?'…':money(total);$('tradeTotal').setAttribute('aria-busy',String(busy))}
+/** Asks the server what the chosen quantity costs: the same pricing as in game, so every item bought raises the price of the next one. */
+async function fetchQuote(item,n,ticket){
+ try{const quote=await api('/api/market/quote/'+encodeURIComponent(item.id)+'?amount='+n);if(ticket!==quoteTicket||selected!==item)return;
+  if(quote.buyLimit!=null&&n>quote.buyLimit){showTotal(quote.buyLimit>0?'Only '+quote.buyLimit.toLocaleString()+' can be bought right now':'Cannot be bought right now',null);return}
+  showTotal('Total for '+n.toLocaleString()+' items',quote.buyTotal)}
+ catch{if(ticket===quoteTicket&&selected===item)showTotal('Estimate for '+n.toLocaleString()+' items',n*item.buy)}
+}
+/** Updates the trade calculator after the quantity changed; quotes for more than one item come from the server. */
+function updateTotal(){
+ const n=Math.max(1,Math.min(2304,Math.floor(+$('quantity').value||1)));$('quantity').value=n;clearTimeout(quoteTimer);const ticket=++quoteTicket;
+ if(selected.kind==='playershop'){showTotal('Price for this listing',selected.buy);return}
+ if(selected.buy==null){showTotal('Not sold by the shop',null);return}
+ if(n===1){showTotal('Total for 1 item',selected.buy);return}
+ if(selected.kind!=='material'&&selected.kind!=='custom'){showTotal('Total for '+n.toLocaleString()+' items',n*selected.buy);return}
+ showTotal('Total for '+n.toLocaleString()+' items',null,true);const item=selected;quoteTimer=setTimeout(()=>fetchQuote(item,n,ticket),150);
+}
+
 $('closeDetails').onclick=()=>$('itemDialog').close();$('itemDialog').addEventListener('close',()=>document.body.style.overflow='');
 $('increase').onclick=()=>{$('quantity').value=+$('quantity').value+1;updateTotal()};$('decrease').onclick=()=>{$('quantity').value=+$('quantity').value-1;updateTotal()};$('quantity').onchange=updateTotal;$('watchItem').onclick=()=>toggleWatch(selected.id);
 $('hideOutOfStock').onchange=()=>{visibleLimit=48;render()};$('search').oninput=()=>{visibleLimit=48;render()};$('sort').onchange=()=>{visibleLimit=48;render()};$('loadMore').onclick=()=>{visibleLimit+=48;render()};$('refresh').onclick=refreshMarket;

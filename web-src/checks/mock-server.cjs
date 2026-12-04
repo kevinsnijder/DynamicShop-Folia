@@ -23,6 +23,7 @@ http.createServer(async(req,res)=>{
  if(route==='/api/website')return process.env.WEBSITE_FAIL==='1'?send({error:'Website settings unavailable'},503):send({appearance,version:'3.0.0',adminEnabled:true,usageMetricsEnabled:config.websiteUsageMetrics});
  if(route==='/api/usage/status')return send({enabled:config.websiteUsageMetrics});
  if(route==='/api/usage/event'){res.writeHead(204);return res.end()}
+ if(route.startsWith('/api/market/quote/')){const item=items.find(i=>i.item===decodeURIComponent(route.split('/').at(-1)));if(!item)return send({error:'Not found'},404);const n=Number(url.searchParams.get('amount'))||1;return send({item:item.item,amount:n,buyTotal:item.buyDisabled?null:Math.round(item.buyPrice*n*1.01*100)/100,buyLimit:null})}
  if(route==='/api/market/catalog')return send(items.filter(i=>!i.disabled));
  if(route==='/api/market/activity')return send({transactions,serverTime:Date.now(),retainedOnly:true});
  if(route==='/api/auth/register'&&body.token==='fixture-token'){loggedIn=true;return send({session:'fixture-session',username:'Admin'})}

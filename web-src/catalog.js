@@ -58,11 +58,13 @@ new MutationObserver(records=>{
 
 function notify(text){$('toast').textContent=text;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2700)}
 function stockText(item){if(item.kind==='special')return 'Always available';if(item.kind==='fish')return item.fixedPrice?'Caught by fishing':'Caught by fishing · priced by length';if(item.kind==='playershop')return item.stock+' items in listing';return item.disabled?'Trading disabled':item.stock==null?'Stock unavailable':item.stock<=0?'Out of stock':item.stock.toLocaleString()+' in stock'}
+/** Price an item sorts by: the buy price, or for items the shop only buys from players (fish included) the highest sell price. */
+function sortPrice(item){return item.buy??item.sellMax??item.sell??null}
 function render(){
   const search=$('search').value.toLowerCase().replaceAll('_',' ').trim();
   let visible=items.filter(i=>(category==='All'||i.categoryId===category)&&i.name.toLowerCase().includes(search)&&(page!=='favorites'||watched.has(i.id))&&(!$('hideOutOfStock').checked||i.kind==='special'||i.kind==='fish'||(i.stock!=null&&i.stock>0)));
   const sort=$('sort').value;
-  if(sort==='low'||sort==='high') visible.sort((a,b)=>(a.buy==null)!==(b.buy==null)?(a.buy==null?1:-1):sort==='low'?a.buy-b.buy:b.buy-a.buy);
+  if(sort==='low'||sort==='high') visible.sort((a,b)=>{const pa=sortPrice(a),pb=sortPrice(b);return (pa==null)!==(pb==null)?(pa==null?1:-1):sort==='low'?pa-pb:pb-pa});
   if(sort==='name') visible.sort((a,b)=>a.name.localeCompare(b.name));
   $('resultCount').textContent=visible.length.toLocaleString()+' '+(visible.length===1?'item':'items');
   $('watchCount').textContent=watched.size;

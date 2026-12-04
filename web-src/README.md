@@ -21,6 +21,10 @@ Each update backs up replaced files in `plugins/DynamicShop/web-backups/`, outsi
 
 `webserver.force-update-files: true` performs the same backup and replacement on every startup. Its default is false. Web admin updates require administrator authentication and `webserver.admin-enabled: true`.
 
+## Site theme
+
+Server owners can restyle the website without editing bundled files. When `plugins/DynamicShop/web/theme/theme.css` or `theme.js` exists, `/index.html` links them after the bundled stylesheet and script, each with a hash of its content as cache key, so a changed theme reaches visitors through proxies right away. Other files in that folder (fonts, images) are served as `theme/<name>`. Website updates never touch `web/theme/`, so a theme survives plugin and website updates.
+
 ## Server data and settings
 
 Currency display inherits the economy provider's prefix/suffix through `/api/website`. The website uses grouped numbers with two decimal places, independently of provider-specific compact formatting. An optional `economy.currency_format` override supports `<money>`, `<currency>`, `<currency_singular>`, and `<currency_plural>` and is editable in Administration → Configuration → Economy. `<currency>` uses the singular name for an absolute amount of exactly one. `node web-src/checks/currency.cjs` verifies coin placement, names, missing prices, and safe catalog rendering.

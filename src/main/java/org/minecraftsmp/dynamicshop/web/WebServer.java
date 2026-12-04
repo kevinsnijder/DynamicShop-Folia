@@ -170,6 +170,18 @@ public class WebServer {
                                             new File(plugin.getDataFolder(), "web/admin.html")
                                                     .toPath()));
                     });
+            WebTheme theme = new WebTheme(new File(plugin.getDataFolder(), "web").toPath());
+            app.get(
+                    "/index.html",
+                    ctx -> {
+                        ctx.header("Cache-Control", "no-store");
+                        ctx.contentType("text/html; charset=utf-8");
+                        ctx.result(
+                                theme.apply(
+                                        java.nio.file.Files.readString(
+                                                new File(plugin.getDataFolder(), "web/index.html")
+                                                        .toPath())));
+                    });
             // Basic endpoints
             app.get("/", ctx -> ctx.redirect("/index.html"));
             app.get("/api/recent", this::handleRecent);

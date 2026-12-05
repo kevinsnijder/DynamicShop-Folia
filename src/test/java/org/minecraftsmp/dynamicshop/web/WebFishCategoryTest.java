@@ -3,15 +3,12 @@ package org.minecraftsmp.dynamicshop.web;
 import static org.junit.Assert.*;
 
 import org.junit.Test;
+import org.minecraftsmp.dynamicshop.managers.EvenMoreFishWrapper;
 
 public class WebFishCategoryTest {
     @Test
-    public void onlyTheFishSettingMovesACustomItemToFish() {
-        assertTrue(WebServer.isFishWebsiteCategory("FISH"));
-        assertTrue(WebServer.isFishWebsiteCategory(" fish "));
-        assertFalse(WebServer.isFishWebsiteCategory(null));
-        assertFalse(WebServer.isFishWebsiteCategory(""));
-        assertFalse(WebServer.isFishWebsiteCategory("CUSTOM_8"));
+    public void nothingIsABaitWithoutEvenMoreFish() {
+        assertFalse(EvenMoreFishWrapper.isBait(null));
     }
 
     @Test

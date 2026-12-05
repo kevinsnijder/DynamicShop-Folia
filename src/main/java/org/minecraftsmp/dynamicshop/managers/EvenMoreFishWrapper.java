@@ -70,6 +70,21 @@ public final class EvenMoreFishWrapper {
     }
 
     /**
+     * True when this stack is an EvenMoreFish bait, as EvenMoreFish itself decides. False when
+     * EvenMoreFish is not running or too old to tell.
+     */
+    public static boolean isBait(ItemStack stack) {
+        if (stack == null || stack.getType() == Material.AIR || plugin() == null) return false;
+        try {
+            Api bridge = api();
+            return bridge != null && bridge.bait(stack);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            warnOnce(e);
+            return false;
+        }
+    }
+
+    /**
      * Payout for one fish of the given EvenMoreFish worth, or 0 when it is not sellable. With
      * economy.whole-coins on it is rounded down, but never below 1 coin for a fish worth anything.
      */
@@ -205,6 +220,7 @@ public final class EvenMoreFishWrapper {
     private static final class Api {
         private final Object emfApi;
         private final Method isFish;
+        private final Method isBait;
         private final Method getFish;
         private final Method getValue;
         private final Method getRarity;
@@ -216,12 +232,25 @@ public final class EvenMoreFishWrapper {
             emfApi = plugin.getClass().getMethod("getApi").invoke(plugin);
             Class<?> apiClass = Class.forName("com.oheers.fish.api.EMFAPI", true, loader);
             isFish = apiClass.getMethod("isFish", ItemStack.class);
+            isBait = optionalMethod(apiClass, "isBait", ItemStack.class);
             getFish = apiClass.getMethod("getFish", ItemStack.class);
             Class<?> fishInterface = Class.forName("com.oheers.fish.api.fishing.items.IFish", true, loader);
             getValue = Class.forName("com.oheers.fish.selling.WorthNBT", true, loader).getMethod("getValue", fishInterface);
             Class<?> fishClass = Class.forName("com.oheers.fish.fishing.items.Fish", true, loader);
             getRarity = fishClass.getMethod("getRarity");
             getDisplayName = fishClass.getMethod("getDisplayName");
+        }
+
+        boolean bait(ItemStack stack) throws ReflectiveOperationException {
+            return emfApi != null && isBait != null && Boolean.TRUE.equals(isBait.invoke(emfApi, stack));
+        }
+
+        private static Method optionalMethod(Class<?> type, String name, Class<?>... parameters) {
+            try {
+                return type.getMethod(name, parameters);
+            } catch (NoSuchMethodException e) {
+                return null;
+            }
         }
 
         Object fish(ItemStack stack) throws ReflectiveOperationException {

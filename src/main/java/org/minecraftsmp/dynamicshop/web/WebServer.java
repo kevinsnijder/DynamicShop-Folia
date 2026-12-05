@@ -2767,8 +2767,15 @@ public class WebServer {
         row.put("material", mat.name());
         row.put("displayName", plugin.getSpecialShopManager().getDisplayName(item));
         row.put("customName", item.getName());
-        row.put("category", item.getCategory().name());
-        row.put("categoryDisplayName", getCategoryDisplayName(item.getCategory()));
+        var config = plugin.getConfig();
+        boolean fishCategory =
+                config != null
+                        && isFishWebsiteCategory(
+                                config.getString("special_items." + id + ".website-category"));
+        row.put("category", fishCategory ? "FISH" : item.getCategory().name());
+        row.put(
+                "categoryDisplayName",
+                fishCategory ? "Fish" : getCategoryDisplayName(item.getCategory()));
         row.put("basePrice", item.getPrice());
         row.put("buyPrice", ShopDataManager.getTotalVariantBuyCost(id, mat, item.getPrice(), 1));
         row.put("sellPrice", ShopDataManager.getTotalVariantSellValue(id, mat, item.getPrice(), 1));
@@ -2788,12 +2795,43 @@ public class WebServer {
         row.put("buyDisabled", cfg.disableBuy());
         row.put("sellDisabled", cfg.disableSell());
         row.put("disabled", plugin.getSpecialShopManager().isTradeDisabled(id, "disabled"));
-        row.put(
-                "imageUrl",
-                "https://mc.nerothe.com/img/1.21/minecraft_"
-                        + mat.name().toLowerCase(Locale.ROOT)
-                        + ".png");
+        String customId = customItemId(item);
+        row.put("imageUrl", fishImageUrl(customId != null ? customId : mat.name()));
         return row;
+    }
+
+    /**
+     * The custom item id (such as oraxen:emf_bait_shrimp) that Oraxen or Nexo wrote into a custom
+     * item's stack, or null for a vanilla item, so the vanilla picture is used. It reads the stored
+     * item data only and never asks the custom item plugins.
+     */
+    private String customItemId(org.minecraftsmp.dynamicshop.category.SpecialShopItem item) {
+        String delivery = Objects.toString(item.getDeliveryMethod(), "").toLowerCase(Locale.ROOT);
+        if (delivery.equals("oraxen") || delivery.equals("nexo")) {
+            return item.getNbt() == null || item.getNbt().isBlank() ? null : delivery + ":" + item.getNbt();
+        }
+        if (!delivery.equals("stored_item")) return null;
+        org.bukkit.inventory.ItemStack template = plugin.getSpecialShopManager().getTradeTemplate(item);
+        if (template == null || template.getType() == Material.ENCHANTED_BOOK || !template.hasItemMeta()) {
+            return null;
+        }
+        var data = template.getItemMeta().getPersistentDataContainer();
+        for (String provider : new String[] {"oraxen", "nexo"}) {
+            String id =
+                    data.get(
+                            new org.bukkit.NamespacedKey(provider, "id"),
+                            org.bukkit.persistence.PersistentDataType.STRING);
+            if (id != null && !id.isBlank()) return provider + ":" + id;
+        }
+        return null;
+    }
+
+    /**
+     * True when a custom item's website-category setting puts it under the website's Fish
+     * category, next to the EvenMoreFish fish (for example fishing baits).
+     */
+    static boolean isFishWebsiteCategory(String websiteCategory) {
+        return websiteCategory != null && websiteCategory.trim().equalsIgnoreCase("FISH");
     }
 
     private void handleCustomAdminItem(Context ctx, String action) {

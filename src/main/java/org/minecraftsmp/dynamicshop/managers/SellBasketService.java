@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.managers;
 
 import java.util.ArrayList;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -149,7 +150,8 @@ public final class SellBasketService {
 
     private Result sellUnlocked(Player player, Inventory inventory, Quote approved) {
         if (!plugin.getConfig().getBoolean("gui.sell_menu_enabled", true)
-                || !player.hasPermission("dynamicshop.use") || !player.hasPermission("dynamicshop.use.sellgui"))
+                || !player.hasPermission("dynamicshop.use") || !player.hasPermission("dynamicshop.use.sellgui")
+                || !GameModeGuard.canTrade(player))
             return new Result(Status.DENIED, 0, Map.of());
         if (!plugin.getShopListener().checkTransactionCooldown(player)) return new Result(Status.COOLDOWN, 0, Map.of());
         if (approved == null) return new Result(Status.CHANGED, 0, Map.of());

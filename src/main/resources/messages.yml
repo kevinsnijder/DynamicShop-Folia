@@ -48,6 +48,7 @@ messages:
   # Category messages
   category-opened: "&aOpened category: &e{category}"
   category-empty: "&cThis category has no items available for purchase."
+  wrong-gamemode: "&cThe shop only works in survival or adventure mode."
   unknown-category: "&cUnknown category: &e{category}"
   list-categories: "&7Valid categories:"
   cannot-access-special-category: "&cYou cannot access this category directly."

@@ -42,6 +42,7 @@ public class TransactionEntrySecurityTest {
                         Player.class,
                         (object, method, args) ->
                                 switch (method.getName()) {
+                                    case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
                                     case "getUniqueId" -> id;
                                     case "hasPermission" ->
                                             !args[0].equals("dynamicshop.bypass.cooldown");
@@ -257,6 +258,7 @@ public class TransactionEntrySecurityTest {
                         Player.class,
                         (object, method, args) ->
                                 switch (method.getName()) {
+                                    case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
                                     case "getInventory" -> inventory;
                                     case "getName" -> "buyer";
                                     case "sendMessage" -> null;

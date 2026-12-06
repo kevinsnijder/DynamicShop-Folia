@@ -27,6 +27,7 @@ public class SpecialShopPurchaseSecurityTest {
         };
         PluginTestFixture.set(plugin, DynamicShop.class, "economyManager", economy);
         Player player = PluginTestFixture.proxy(Player.class, (object, method, args) -> {
+            if (method.getName().equals("getGameMode")) return org.bukkit.GameMode.SURVIVAL;
             if (method.getName().equals("hasPermission")) return false;
             if (method.getName().equals("sendMessage")) return null;
             throw new AssertionError("Unexpected player operation: " + method.getName());

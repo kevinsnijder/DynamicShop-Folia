@@ -142,6 +142,7 @@ public class EnchantedBookShopTest {
             Player player = PluginTestFixture.proxy(Player.class, (object, method, args) -> switch (method.getName()) {
                 case "getInventory" -> inventory;
                 case "getName" -> "BookBuyer";
+                case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
                 case "getUniqueId" -> UUID.fromString("00000000-0000-0000-0000-000000000001");
                 case "hasPermission" -> false;
                 case "sendMessage" -> {

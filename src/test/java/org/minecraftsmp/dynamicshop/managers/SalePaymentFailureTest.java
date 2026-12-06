@@ -184,6 +184,7 @@ public class SalePaymentFailureTest {
                                 switch (method.getName()) {
                                     case "getInventory" -> inventory;
                                     case "hasPermission" -> true;
+                                    case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
                                     case "getUniqueId" -> playerId;
                                     case "getName" -> "Seller";
                                     case "sendMessage" -> {

@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.commands;
 
 import java.util.List;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -15,6 +16,8 @@ public final class SellCommand implements CommandExecutor, TabCompleter {
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cOnly players can use the sell menu.");
+        } else if (GameModeGuard.deny(plugin, player)) {
+            return true;
         } else if (args.length > 1 || (args.length == 1 && !args[0].equalsIgnoreCase("gui"))) {
             sender.sendMessage("§cUsage: /" + label + " [gui]");
         } else plugin.getSellMenuManager().open(player);

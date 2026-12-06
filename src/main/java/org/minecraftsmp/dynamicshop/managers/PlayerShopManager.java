@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.managers;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.minecraftsmp.dynamicshop.DynamicShop;
 import org.minecraftsmp.dynamicshop.models.PlayerShopListing;
@@ -38,6 +39,7 @@ public class PlayerShopManager {
         if (!Double.isFinite(price) || price <= 0) {
             return false;
         }
+        if (!GameModeGuard.canTrade(seller)) return false;
 
         UUID sellerId = seller.getUniqueId();
         if (getListingCount(sellerId) >= plugin.getConfig().getInt("player-shops.max-listings-per-player", 27)) {

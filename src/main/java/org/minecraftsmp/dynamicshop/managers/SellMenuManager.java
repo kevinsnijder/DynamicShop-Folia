@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.managers;
 
 import java.util.ArrayList;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -65,10 +66,12 @@ public final class SellMenuManager implements Listener {
 
     private boolean allowed(Player player) {
         return plugin.getConfig().getBoolean("gui.sell_menu_enabled", true)
-                && player.hasPermission("dynamicshop.use") && player.hasPermission("dynamicshop.use.sellgui");
+                && player.hasPermission("dynamicshop.use") && player.hasPermission("dynamicshop.use.sellgui")
+                && GameModeGuard.canTrade(player);
     }
 
     public void open(Player player) {
+        if (GameModeGuard.deny(plugin, player)) return;
         if (!allowed(player)) {
             player.sendMessage(text("sell-gui-unavailable", "&cThe sell menu is disabled or you do not have permission to use it.", Map.of()));
             return;

@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.listeners;
 
 import org.bukkit.OfflinePlayer;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.minecraftsmp.dynamicshop.DynamicShop;
 import org.minecraftsmp.dynamicshop.gui.PlayerShopBrowserGUI;
 import org.minecraftsmp.dynamicshop.gui.PlayerShopViewGUI;
@@ -313,6 +314,7 @@ public class PlayerShopListener implements Listener {
             player.sendMessage("§cThis listing has an invalid price and cannot be purchased.");
             return;
         }
+        if (GameModeGuard.deny(plugin, player)) return;
 
         // ---------------------------
         // 1. Check buyer's balance

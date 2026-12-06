@@ -298,6 +298,10 @@ public class MessageManager {
         return getMessageWithPrefix("category-empty");
     }
 
+    public String wrongGameMode() {
+        return getMessageWithPrefix("wrong-gamemode");
+    }
+
     public String specialPermissionSuccess(String permission) {
         Map<String, String> placeholders = new HashMap<>();
         placeholders.put("permission", permission);

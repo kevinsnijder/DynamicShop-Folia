@@ -74,6 +74,7 @@ public class RewardShopTest {
         PluginTestFixture.set(plugin, DynamicShop.class, "specialShopManager", specials);
         player = PluginTestFixture.proxy(Player.class, (object, method, args) -> switch (method.getName()) {
             case "getName" -> "UpgradeBuyer";
+            case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
             case "getUniqueId" -> UUID.fromString("00000000-0000-0000-0000-000000000002");
             case "hasPermission" -> playerCacheCurrent && provider.permissions(null).contains((String) args[0]);
             case "sendMessage" -> null;

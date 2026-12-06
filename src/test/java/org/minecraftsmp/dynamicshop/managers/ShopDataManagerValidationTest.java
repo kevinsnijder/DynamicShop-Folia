@@ -134,6 +134,7 @@ public class ShopDataManagerValidationTest {
             default -> throw new AssertionError("Rejected quote must not modify inventory: " + method.getName());
         });
         Player player = PluginTestFixture.proxy(Player.class, (object, method, args) -> switch (method.getName()) {
+            case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
             case "hasPermission" -> true;
             case "getInventory" -> inventory;
             case "sendMessage" -> null;

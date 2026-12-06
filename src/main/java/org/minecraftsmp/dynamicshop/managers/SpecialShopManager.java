@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.managers;
 
 import org.bukkit.Bukkit;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -651,6 +652,7 @@ public class SpecialShopManager {
     }
 
     public void purchase(Player p, SpecialShopItem requestedItem) {
+        if (GameModeGuard.deny(plugin, p)) return;
         SpecialShopItem item = requestedItem == null ? null : registry.get(requestedItem.getId());
         if (item == null || item != requestedItem) {
             p.sendMessage(

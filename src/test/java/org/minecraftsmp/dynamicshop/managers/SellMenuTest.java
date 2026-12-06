@@ -151,6 +151,7 @@ public class SellMenuTest {
         });
         player = PluginTestFixture.proxy(WindowPlayer.class, (object, method, args) -> switch (method.getName()) {
             case "getHandle" -> serverHandle;
+            case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
             case "getUniqueId" -> UUID.fromString("00000000-0000-0000-0000-000000000003");
             case "getName" -> "BasketSeller";
             case "hasPermission" -> permissions.contains(args[0]);

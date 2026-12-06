@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.commands;
 
 import org.bukkit.Material;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -98,6 +99,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
     // GUI OPENING HELPERS
     // --------------------------------------------------------------------
     private void openCategoryGUI(Player p) {
+        if (GameModeGuard.deny(plugin, p)) return;
         CategorySelectionGUI gui = new CategorySelectionGUI(plugin, p);
         plugin.getShopListener().registerCategory(p, gui);
         gui.open();
@@ -195,6 +197,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
     }
 
     private boolean handleSellHandUnlocked(Player p) {
+        if (GameModeGuard.deny(plugin, p)) return true;
         if (!plugin.getShopListener().checkTransactionCooldown(p)) return true;
         ItemStack held = p.getInventory().getItemInMainHand();
         EvenMoreFishWrapper.Fish fish = EvenMoreFishWrapper.find(held);
@@ -328,6 +331,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             p.sendMessage(plugin.getMessageManager().getMessage("sellall-usage"));
             return true;
         }
+        if (GameModeGuard.deny(plugin, p)) return true;
         if (!plugin.getShopListener().checkTransactionCooldown(p)) return true;
         String onlyItem = null;
         if (args.length == 2) {
@@ -452,6 +456,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
                     plugin.getMessageManager().getMessage("playershop-price-must-be-positive"));
             return true;
         }
+        if (GameModeGuard.deny(plugin, player)) return true;
 
         // Get held item
         ItemStack heldItem = player.getInventory().getItemInMainHand();
@@ -578,6 +583,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             p.sendMessage(plugin.getMessageManager().getMessage("cannot-access-special-category"));
             return true;
         }
+        if (GameModeGuard.deny(plugin, p)) return true;
 
         // Don't allow access to hidden categories
         if (CategoryConfigManager.getSlot(cat) < 0) {

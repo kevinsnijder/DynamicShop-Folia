@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.listeners;
 
 import org.bukkit.Bukkit;
+import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
@@ -1329,6 +1330,7 @@ public class ShopListener implements Listener {
             p.sendMessage("§cChoose a positive item quantity.");
             return false;
         }
+        if (GameModeGuard.deny(plugin, p)) return false;
         if (!checkTransactionCooldown(p)) return false;
 
         if (variantId != null && plugin.getSpecialShopManager() != null) {
@@ -1356,6 +1358,7 @@ public class ShopListener implements Listener {
             p.sendMessage("§cChoose a positive item quantity.");
             return false;
         }
+        if (GameModeGuard.deny(plugin, p)) return false;
         if (!checkTransactionCooldown(p)) return false;
 
         if (variantId != null && plugin.getSpecialShopManager() != null) {

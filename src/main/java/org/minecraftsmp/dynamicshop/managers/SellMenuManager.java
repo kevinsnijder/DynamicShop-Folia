@@ -30,11 +30,13 @@ import org.minecraftsmp.dynamicshop.util.PaperCompat;
 import org.minecraftsmp.dynamicshop.util.ShopItemBuilder;
 
 /**
- * A real deposit inventory whose controls are drawn once; the sale is priced only when the player confirms,
- * so nothing in the menu or the player's inventory is ever re-sent while it is open.
+ * A real deposit inventory whose buttons are drawn once. The middle button shows an estimate that is
+ * worked out again only when the deposited items change (never on a timer, never by resending the
+ * inventory); the sale itself is priced again when the player confirms.
  */
 public final class SellMenuManager implements Listener {
     static final int ACCEPT = 47, TOTAL = 49, CANCEL = 51;
+    static final int ESTIMATE_LINES = 8;
     private final DynamicShop plugin;
     private final SellBasketService sales;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
@@ -80,11 +82,44 @@ public final class SellMenuManager implements Listener {
         session.inventory.setItem(CANCEL, org.minecraftsmp.dynamicshop.util.GuiTheme.button(plugin, session.owner,
                 text("sell-gui-cancel", "&c&lCancel", Map.of()), "moonstone_cancel_button", Material.RED_CONCRETE,
                 text("sell-gui-cancel-lore", "&7Return your items and close.", Map.of())));
+        drawEstimate(session);
+    }
+
+    /** Sets only the estimate button; an unchanged button sends nothing to the client. */
+    private void drawEstimate(Session session) {
+        var quote = sales.quote(session.owner, session.inventory);
+        List<String> lore = new ArrayList<>();
+        int shown = 0;
+        for (var group : quote.groups()) {
+            if (shown == ESTIMATE_LINES) break;
+            lore.add(text("sell-gui-estimate-line", "&7{amount}x {item}: &f{price}", Map.of("amount", String.valueOf(group.amount()),
+                    "item", group.target().name(), "price", plugin.getEconomyManager().format(group.value(), group.currency()))));
+            shown++;
+        }
+        if (quote.groups().size() > shown)
+            lore.add(text("sell-gui-estimate-more", "&7...and {count} more", Map.of("count", String.valueOf(quote.groups().size() - shown))));
+        for (var total : quote.totals().entrySet())
+            lore.add(text("sell-gui-estimate-total", "&7Total: &a{price}", Map.of("price", plugin.getEconomyManager().format(total.getValue(), total.getKey()))));
+        int deposited = quote.lines().stream().mapToInt(line -> line.original().getAmount()).sum();
+        if (deposited == 0) lore.add(text("sell-gui-empty", "&7Place items in the empty slots above.", Map.of()));
+        else if (deposited > quote.accepted())
+            lore.add(text("sell-gui-estimate-unsellable", "&c{count} items can't be sold and will be returned.", Map.of("count", String.valueOf(deposited - quote.accepted()))));
+        lore.add(text("sell-gui-estimate-note", "&7This is an estimate: the final price is worked out when you confirm.", Map.of()));
+        lore.add(text("sell-gui-tax-note", "&7Prices include sell tax.", Map.of()));
+        lore.removeIf(String::isEmpty);
         session.inventory.setItem(TOTAL, org.minecraftsmp.dynamicshop.util.GuiTheme.button(plugin, session.owner,
-                text("sell-gui-info", "&e&lHow selling works", Map.of()), "moonstone_total_button", Material.PAPER,
-                text("sell-gui-info-lore", "&7The price is worked out when you confirm.", Map.of()),
-                text("sell-gui-tax-note", "&7Prices include sell tax.", Map.of()),
-                text("sell-gui-return-note", "&7Unsold items will be returned.", Map.of())));
+                text("sell-gui-estimate", "&e&lEstimated worth", Map.of()), "moonstone_total_button", Material.PAPER,
+                lore.toArray(String[]::new)));
+    }
+
+    /** Re-estimates once on the next tick, however many changes arrive before it. */
+    private void estimateLater(Session session) {
+        if (session.estimatePending) return;
+        session.estimatePending = true;
+        FoliaScheduler.runForEntity(plugin, session.owner, () -> {
+            session.estimatePending = false;
+            if (!session.closed && !session.processing) drawEstimate(session);
+        });
     }
 
     private Session session(Inventory inventory) {
@@ -119,7 +154,8 @@ public final class SellMenuManager implements Listener {
         } else if (slot >= 54 && event.isShiftClick()) {
             event.setCancelled(true);
             transferIntoMenu(session, event.getSlot());
-        }
+            estimateLater(session);
+        } else if (slot >= 0 && slot < SellBasketService.INPUT_SLOTS) estimateLater(session);
     }
 
     private void confirm(Session session) {
@@ -139,6 +175,7 @@ public final class SellMenuManager implements Listener {
         } else if (result.status() == SellBasketService.Status.EMPTY) {
             session.owner.sendMessage(text("sell-gui-nothing", "&cThere are no sellable items in this menu.", Map.of()));
         }
+        if (!session.closed) drawEstimate(session);
     }
 
     private void transferIntoMenu(Session session, int playerSlot) {
@@ -169,6 +206,7 @@ public final class SellMenuManager implements Listener {
         if (session == null) return;
         if (session.processing || !event.getWhoClicked().getUniqueId().equals(session.owner.getUniqueId())
                 || event.getRawSlots().stream().anyMatch(slot -> slot >= SellBasketService.INPUT_SLOTS && slot < 54)) event.setCancelled(true);
+        else if (event.getRawSlots().stream().anyMatch(slot -> slot < SellBasketService.INPUT_SLOTS)) estimateLater(session);
     }
 
     @EventHandler public void onClose(InventoryCloseEvent event) {
@@ -231,6 +269,7 @@ public final class SellMenuManager implements Listener {
         final Inventory inventory;
         volatile boolean closed;
         boolean processing;
+        boolean estimatePending;
         Session(Player player) {
             owner = player;
             inventory = PaperCompat.createInventory(this, 54,

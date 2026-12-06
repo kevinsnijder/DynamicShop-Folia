@@ -412,27 +412,52 @@ public class SellMenuTest {
         assertTrue(deposits.isEmpty());
     }
 
-    @Test public void theMenuNeverResendsTheInventoryOrRedrawsItsControls() {
+    private List<String> estimate(Inventory opened) {
+        return opened.getItem(49).getItemMeta().getLore();
+    }
+
+    @Test public void theEstimateFollowsDepositChangesWithoutATimerOrInventoryResend() {
         playerItems[9] = stack(Material.DIAMOND, 2);
+        playerItems[10] = stack(Material.DIAMOND, 1);
         menu.open(player);
         Inventory opened = top.get();
-        ItemStack info = opened.getItem(49);
         ItemStack confirm = opened.getItem(47);
-        assertTrue(info.getItemMeta().getLore().stream().anyMatch(line -> line.contains("when you confirm")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("Place items")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("estimate")));
         assertTrue(tasks.isEmpty());
+        click(60, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        assertTrue(tasks.isEmpty());
+        click(0, ClickType.LEFT, InventoryAction.PLACE_ALL);
         opened.setItem(0, stack(Material.STONE, 3));
-        refresh();
+        click(1, ClickType.LEFT, InventoryAction.PLACE_ALL);
+        assertEquals(1, tasks.size());
+        tick();
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("3x") && line.contains("4.80 coins")));
         click(54, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        tick();
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("Total") && line.contains("20.80 coins")));
         assertTrue(tasks.isEmpty());
         click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL);
         tick();
         assertEquals(1, deposits.size());
         assertEquals(20.8, credited, 0.000001);
-        assertSame(info, opened.getItem(49));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("Place items")));
         assertSame(confirm, opened.getItem(47));
         player.closeInventory();
         tick();
         assertEquals(0, inventoryUpdates);
+    }
+
+    @Test public void theEstimateCountsItemsThatCannotBeSold() {
+        menu.open(player);
+        Inventory opened = top.get();
+        opened.setItem(0, stack(Material.STONE, 3));
+        opened.setItem(1, stack(Material.BEDROCK, 2));
+        click(0, ClickType.LEFT, InventoryAction.PLACE_ALL);
+        tick();
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("2 items can't be sold")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("Total") && line.contains("4.80 coins")));
+        assertTrue(deposits.isEmpty());
     }
 
     @Test public void switchingToCreativeOrSpectatorClosesTheMenuAndReturnsDeposits() {

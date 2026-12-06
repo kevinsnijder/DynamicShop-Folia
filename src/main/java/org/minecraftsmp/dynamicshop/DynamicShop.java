@@ -186,7 +186,6 @@ public class DynamicShop extends JavaPlugin {
 
         sellMenuManager = new SellMenuManager(this);
         Bukkit.getPluginManager().registerEvents(sellMenuManager, this);
-        sellMenuManager.start();
 
         // Register player shop listener
         this.playerShopListener = new PlayerShopListener(this);

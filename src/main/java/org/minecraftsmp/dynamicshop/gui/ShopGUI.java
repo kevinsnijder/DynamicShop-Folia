@@ -128,16 +128,6 @@ public class ShopGUI {
         player.openInventory(inventory);
 
         plugin.getShopListener().registerShop(player, this);
-        plugin.getShopListener().updatePlayerInventoryLore(player, 2L);
-
-        // Update player inventory lore AFTER the GUI is open
-        org.minecraftsmp.dynamicshop.util.FoliaScheduler.runForEntityLater(
-                        plugin,
-                        player,
-                        () -> {
-                            plugin.getShopListener().updatePlayerInventoryLore(player);
-                        },
-                        3L);
     }
 
     /**

@@ -582,8 +582,6 @@ public class ShopListener implements Listener {
 
         if (gui instanceof ShopGUI) ((ShopGUI) gui).render();
         if (gui instanceof SearchResultsGUI) ((SearchResultsGUI) gui).render();
-
-        org.minecraftsmp.dynamicshop.util.FoliaScheduler.runForEntityLater(plugin, p, () -> updateSingleItemLore(p, mat), 3L);
     }
 
     // ------------------------------------------------------------------
@@ -704,8 +702,6 @@ public class ShopListener implements Listener {
 
         if (gui instanceof ShopGUI) ((ShopGUI) gui).render();
         if (gui instanceof SearchResultsGUI) ((SearchResultsGUI) gui).render();
-
-        org.minecraftsmp.dynamicshop.util.FoliaScheduler.runForEntityLater(plugin, p, () -> updateSingleItemLore(p, mat), 3L);
     }
 
     public int countSellableItems(Player p, Material mat, ItemStack variantTemplate) {
@@ -751,170 +747,6 @@ public class ShopListener implements Listener {
     }
 
     // ------------------------------------------------------------------
-    // UPDATE PLAYER INVENTORY LORE (ALL SLOTS)
-    // ------------------------------------------------------------------
-    public void updatePlayerInventoryLore(Player player) {
-        updatePlayerInventoryLore(player, 2L);
-    }
-
-    public void updatePlayerInventoryLore(Player player, long delay) {
-        if (!openShop.containsKey(player) && !openSearch.containsKey(player)) return;
-
-        org.minecraftsmp.dynamicshop.util.FoliaScheduler.runForEntityLater(
-                        plugin,
-                        player,
-                        () -> {
-                            try {
-                                Map<Integer, ItemStack> fakeSlots = new HashMap<>();
-
-                                Map<Material, List<String>> loreCache = new HashMap<>();
-
-                                // main inv (0–35)
-                                for (int i = 0; i < 36; i++) {
-                                    ItemStack item = player.getInventory().getItem(i);
-                                    if (item == null || item.getType() == Material.AIR) continue;
-
-                                    Material mat = item.getType();
-                                    double buyPrice = ShopDataManager.getPrice(mat);
-                                    if (buyPrice < 0) continue; // not in shop
-                                    if (!isSellMatch(item, mat, null) || isDamaged(item))
-                                        continue; // different item data than the shop item
-
-                                    sendFakeItemWithLore(fakeSlots, player, i, item, mat, loreCache);
-                                }
-                                org.minecraftsmp.dynamicshop.managers.SellMenuPackets.send(player, fakeSlots);
-                            } catch (Exception ex) {
-                                plugin.getLogger()
-                                        .warning(
-                                                "Failed to send fake inventory lore: "
-                                                        + ex.getMessage());
-                                ex.printStackTrace();
-                            }
-                        },
-                        delay);
-    }
-
-    // ------------------------------------------------------------------
-    // UPDATE LORE FOR ONE MATERIAL
-    // ------------------------------------------------------------------
-    private void updateSingleItemLore(Player player, Material targetMat) {
-        if (!openShop.containsKey(player) && !openSearch.containsKey(player)) return;
-
-        try {
-            Map<Integer, ItemStack> fakeSlots = new HashMap<>();
-            Map<Material, List<String>> loreCache = new HashMap<>();
-
-            for (int i = 0; i < 36; i++) {
-                ItemStack item = player.getInventory().getItem(i);
-                if (item == null || item.getType() != targetMat) continue;
-                if (!isSellMatch(item, targetMat, null) || isDamaged(item)) continue;
-
-                sendFakeItemWithLore(fakeSlots, player, i, item, targetMat, loreCache);
-            }
-            org.minecraftsmp.dynamicshop.managers.SellMenuPackets.send(player, fakeSlots);
-        } catch (Exception ex) {
-            plugin.getLogger()
-                    .warning("Failed to update lore for " + targetMat + ": " + ex.getMessage());
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // PACKETS: QUEUE FAKE ITEM WITH DYNAMIC LORE
-    // ------------------------------------------------------------------
-    private void sendFakeItemWithLore(
-            Map<Integer, ItemStack> fakeSlots,
-            Player player,
-            int slot,
-            ItemStack item,
-            Material mat,
-            Map<Material, List<String>> loreCache)
-            throws Exception {
-
-        List<String> lore = loreCache.get(mat);
-        if (lore == null) {
-            double buyPrice = ShopDataManager.getTotalBuyCost(mat, 1);
-            double sellPrice = ShopDataManager.getTotalSellValue(mat, 1);
-            double stock = ShopDataManager.getStock(mat);
-            boolean sellDisabled = ShopDataManager.isSellDisabled(mat);
-
-            lore = new ArrayList<>();
-
-            // buy price
-            Map<String, String> buyPh = new HashMap<>();
-            buyPh.put("price", plugin.getEconomyManager().format(buyPrice));
-            lore.add(plugin.getMessageManager().getMessage("lore-buy-price", buyPh));
-
-            // sell price
-            if (!sellDisabled && sellPrice > 0) {
-                Map<String, String> sellPh = new HashMap<>();
-                sellPh.put("price", plugin.getEconomyManager().format(sellPrice));
-                lore.add(plugin.getMessageManager().getMessage("lore-sell-price", sellPh));
-            }
-
-            // stock info
-            if (stock < 0) {
-                Map<String, String> stPh = new HashMap<>();
-                stPh.put("stock", String.format("%.0f", stock));
-                lore.add(plugin.getMessageManager().getMessage("lore-stock-negative", stPh));
-            } else if (stock == 0) {
-                lore.add(plugin.getMessageManager().getMessage("lore-out-of-stock"));
-            } else {
-                Map<String, String> stPh = new HashMap<>();
-                stPh.put("stock", String.format("%.0f", stock));
-                lore.add(plugin.getMessageManager().getMessage("lore-stock", stPh));
-            }
-
-            // instructions
-            if (!sellDisabled && sellPrice > 0) {
-                lore.add("");
-                lore.add(plugin.getMessageManager().getMessage("lore-click-to-sell-1"));
-                lore.add(plugin.getMessageManager().getMessage("lore-shift-click-to-sell-64"));
-            }
-
-            loreCache.put(mat, lore);
-        }
-
-        ItemStack fake = item.clone();
-        ItemMeta meta = fake.getItemMeta();
-        if (meta == null) return;
-        org.minecraftsmp.dynamicshop.util.PaperCompat.setLore(
-                meta, lore.stream().map(s -> MessageManager.parseComponent(s)).toList());
-        fake.setItemMeta(meta);
-
-        int containerSize = 0;
-        if (openShop.containsKey(player)) {
-            containerSize = openShop.get(player).getSize();
-        } else if (openSearch.containsKey(player)) {
-            containerSize = 54;
-        }
-
-        int packetSlot;
-        if (slot < 9) {
-            // hotbar
-            packetSlot = containerSize + 27 + slot;
-        } else {
-            // main inv
-            packetSlot = containerSize + (slot - 9);
-        }
-
-        fakeSlots.put(packetSlot, fake);
-    }
-
-    // ------------------------------------------------------------------
-    // CLEAR FAKE LORE FROM PLAYER INVENTORY (on shop close)
-    // ------------------------------------------------------------------
-    private void clearFakeInventoryLore(Player player) {
-        // Force update all inventory slots to remove fake packet-based lore
-        org.minecraftsmp.dynamicshop.util.FoliaScheduler.runForEntityLater(
-                        plugin,
-                        player,
-                        () -> {
-                            player.updateInventory();
-                        },
-                        1L);
-    }
-
-    // ------------------------------------------------------------------
     // PREVENT DRAGGING IN GUIS
     // ------------------------------------------------------------------
     @EventHandler
@@ -949,14 +781,12 @@ public class ShopListener implements Listener {
             return;
         }
         if (removeClosedGui(openShop, p, e.getInventory(), gui -> gui.getInventory())) {
-            clearFakeInventoryLore(p); // Reset items to original state (no fake lore)
             return;
         }
         if (removeClosedGui(openCategory, p, e.getInventory(), gui -> gui.getInventory())) {
             return;
         }
         if (removeClosedGui(openSearch, p, e.getInventory(), gui -> gui.getInventory())) {
-            clearFakeInventoryLore(p); // Reset items to original state (no fake lore)
             return;
         }
         if (removeClosedGui(openAdminConfig, p, e.getInventory(), gui -> gui.getInventory())) {

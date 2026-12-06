@@ -16,6 +16,7 @@ import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Server;
@@ -31,6 +32,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -80,7 +82,7 @@ public class SellMenuTest {
     private String outcome = "SUCCESS";
     private boolean multiCurrency;
     private double credited;
-    private final ServerHandle serverHandle = new ServerHandle();
+    private int inventoryUpdates;
 
     @Before @SuppressWarnings("unchecked") public void setUp() throws Exception {
         for (Field field : ConfigCacheManager.class.getFields()) if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())) settings.put(field, field.get(null));
@@ -123,7 +125,7 @@ public class SellMenuTest {
         PluginTestFixture.set(economy, MultiCurrencyEconomyManager.class, "vaultEconomy", provider);
         PluginTestFixture.set(plugin, DynamicShop.class, "economyManager", economy);
         service = new SellBasketService(plugin);
-        menu = new SellMenuManager(plugin, (owner, items) -> {});
+        menu = new SellMenuManager(plugin);
         PluginTestFixture.set(plugin, DynamicShop.class, "sellMenuManager", menu);
         playerInventory = PluginTestFixture.proxy(PlayerInventory.class, (object, method, args) -> switch (method.getName()) {
             case "getItem" -> playerItems[(int) args[0]];
@@ -149,8 +151,7 @@ public class SellMenuTest {
             }
             throw new AssertionError(method.getName());
         });
-        player = PluginTestFixture.proxy(WindowPlayer.class, (object, method, args) -> switch (method.getName()) {
-            case "getHandle" -> serverHandle;
+        player = PluginTestFixture.proxy(Player.class, (object, method, args) -> switch (method.getName()) {
             case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
             case "getUniqueId" -> UUID.fromString("00000000-0000-0000-0000-000000000003");
             case "getName" -> "BasketSeller";
@@ -163,7 +164,10 @@ public class SellMenuTest {
                 messages.add((String) args[0]);
                 yield null;
             }
-            case "updateInventory" -> null;
+            case "updateInventory" -> {
+                inventoryUpdates++;
+                yield null;
+            }
             case "closeInventory" -> {
                 if (top.get() != null) menu.onClose(new InventoryCloseEvent(view));
                 top.set(basket);
@@ -390,7 +394,7 @@ public class SellMenuTest {
         assertEquals(1, plugin.getTransactionLogger().getTotalTransactions());
     }
 
-    @Test public void priceLoreIsOnlyOnDisplayCopiesAndCancelReturnsOriginalMetadata() throws Exception {
+    @Test public void depositsKeepTheirMetadataAndCancelReturnsThemUnchanged() {
         menu.open(player);
         var original = stack(Material.STONE, 3);
         var originalMeta = original.getItemMeta();
@@ -398,12 +402,7 @@ public class SellMenuTest {
         original.setItemMeta(originalMeta);
         top.get().setItem(0, original);
         refresh();
-        var holder = top.get().getHolder();
-        var displayMethod = holder.getClass().getDeclaredMethod("display", int.class, ItemStack.class);
-        displayMethod.setAccessible(true);
-        ItemStack displayed = (ItemStack) displayMethod.invoke(holder, 0, original);
-        assertEquals(Component.text("Original item lore"), displayed.getItemMeta().lore().getFirst());
-        assertTrue(displayed.getItemMeta().getLore().stream().anyMatch(line -> line.contains("Stack value:")));
+        assertSame(original, top.get().getItem(0));
         assertEquals(originalMeta.lore(), original.getItemMeta().lore());
         assertTrue(click(51, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled());
         tick();
@@ -413,170 +412,44 @@ public class SellMenuTest {
         assertTrue(deposits.isEmpty());
     }
 
-    @Test public void displayedPriceCopiesCannotMutateRealItemsOrLaterDisplays() throws Exception {
+    @Test public void theMenuNeverResendsTheInventoryOrRedrawsItsControls() {
+        playerItems[9] = stack(Material.DIAMOND, 2);
         menu.open(player);
-        var original = stack(Material.STONE, 3);
-        top.get().setItem(0, original);
+        Inventory opened = top.get();
+        ItemStack info = opened.getItem(49);
+        ItemStack confirm = opened.getItem(47);
+        assertTrue(info.getItemMeta().getLore().stream().anyMatch(line -> line.contains("when you confirm")));
+        assertTrue(tasks.isEmpty());
+        opened.setItem(0, stack(Material.STONE, 3));
         refresh();
-        var displayMethod = top.get().getHolder().getClass().getDeclaredMethod("display", int.class, ItemStack.class);
-        displayMethod.setAccessible(true);
-        ItemStack shown = (ItemStack) displayMethod.invoke(top.get().getHolder(), 0, original);
-        assertTrue(shown.getItemMeta().getLore().stream().anyMatch(line -> line.contains("Per item:") && line.contains("1.60 coins")));
-        assertTrue(shown.getItemMeta().getLore().stream().anyMatch(line -> line.contains("4.80 coins")));
-        shown.setAmount(64);
-        var meta = shown.getItemMeta();
-        meta.lore(List.of(Component.text("Changed display")));
-        shown.setItemMeta(meta);
-        ItemStack next = (ItemStack) displayMethod.invoke(top.get().getHolder(), 0, original);
-        assertEquals(3, next.getAmount());
-        assertTrue(next.getItemMeta().getLore().stream().anyMatch(line -> line.contains("4.80 coins")));
-        assertFalse(original.getItemMeta().hasLore());
-        assertSame(original, top.get().getItem(0));
-
-        // Bukkit moves the authoritative server stack, never the outgoing packet copy.
-        assertFalse(click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY).isCancelled());
-        playerInventory.addItem(top.get().getItem(0));
-        top.get().setItem(0, null);
+        click(54, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        assertTrue(tasks.isEmpty());
+        click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL);
         tick();
+        assertEquals(1, deposits.size());
+        assertEquals(20.8, credited, 0.000001);
+        assertSame(info, opened.getItem(49));
+        assertSame(confirm, opened.getItem(47));
+        player.closeInventory();
+        tick();
+        assertEquals(0, inventoryUpdates);
+    }
+
+    @Test public void switchingToCreativeOrSpectatorClosesTheMenuAndReturnsDeposits() {
+        menu.open(player);
+        Inventory opened = top.get();
+        opened.setItem(0, stack(Material.STONE, 3));
+        menu.onGameModeChange(new PlayerGameModeChangeEvent(player, GameMode.ADVENTURE, PlayerGameModeChangeEvent.Cause.COMMAND, null));
+        assertSame(opened, top.get());
+        assertNotNull(opened.getItem(0));
+        menu.onGameModeChange(new PlayerGameModeChangeEvent(player, GameMode.CREATIVE, PlayerGameModeChangeEvent.Cause.COMMAND, null));
+        assertSame(basket, top.get());
+        assertNull(opened.getItem(0));
         assertEquals(3, playerItems[0].getAmount());
-        assertFalse(playerItems[0].getItemMeta().hasLore());
-        player.closeInventory();
         assertNull(playerItems[1]);
-    }
-
-    @Test public void stalePriceCopiesAreNotAppliedToChangedOrPlayerInventorySlots() throws Exception {
-        menu.open(player);
-        var original = stack(Material.STONE, 3);
-        top.get().setItem(0, original);
-        refresh();
-        var holder = top.get().getHolder();
-        var displayMethod = holder.getClass().getDeclaredMethod("display", int.class, ItemStack.class);
-        displayMethod.setAccessible(true);
-        var changedAmount = stack(Material.STONE, 2);
-        var replacement = stack(Material.DIAMOND, 3);
-        var changedLore = original.clone();
-        var meta = changedLore.getItemMeta();
-        meta.lore(List.of(Component.text("Different original lore")));
-        changedLore.setItemMeta(meta);
-        assertSame(changedAmount, displayMethod.invoke(holder, 0, changedAmount));
-        assertSame(replacement, displayMethod.invoke(holder, 0, replacement));
-        assertSame(changedLore, displayMethod.invoke(holder, 0, changedLore));
-        assertSame(original, displayMethod.invoke(holder, 54, original));
-        assertNull(displayMethod.invoke(holder, 0, null));
-    }
-
-    @Test public void hoverUnitPriceUsesSellableCountWhenOnlyPartOfAStackFits() throws Exception {
-        configure(Material.STONE, 2, 2);
-        menu.open(player);
-        var original = stack(Material.STONE, 5);
-        top.get().setItem(0, original);
-        refresh();
-        var holder = top.get().getHolder();
-        var displayMethod = holder.getClass().getDeclaredMethod("display", int.class, ItemStack.class);
-        displayMethod.setAccessible(true);
-        ItemStack shown = (ItemStack) displayMethod.invoke(holder, 0, original);
-        var lore = shown.getItemMeta().getLore();
-        assertTrue(lore.stream().anyMatch(line -> line.contains("Per item:") && line.contains("1.60 coins")));
-        assertTrue(lore.stream().anyMatch(line -> line.contains("Stack value:") && line.contains("3.20 coins")));
-        assertTrue(lore.stream().anyMatch(line -> line.contains("Sellable:") && line.contains("2/5")));
-        assertFalse(original.getItemMeta().hasLore());
-    }
-
-    @Test public void refreshSendsRealWindowPricePacketsForDepositsMainInventoryAndHotbar() throws Exception {
-        var bridge = new SellMenuPackets.Bridge(player.getClass(), NativeItems.class, NativeSlotPacket.class, NativePacket.class);
-        menu = new SellMenuManager(plugin, bridge);
-        PluginTestFixture.set(plugin, DynamicShop.class, "sellMenuManager", menu);
-        playerItems[9] = stack(Material.STONE, 3);
-        playerItems[0] = stack(Material.DIAMOND, 2);
-        menu.open(player);
-        top.get().setItem(0, stack(Material.STONE, 1));
-        refresh();
-        Map<Integer, NativeSlotPacket> bySlot = new HashMap<>();
-        for (NativeSlotPacket packet : serverHandle.connection.sent) {
-            assertEquals(7, packet.containerId());
-            assertEquals(29, packet.stateId());
-            bySlot.put(packet.slot(), packet);
-        }
-        assertEquals(Set.of(0, 54, 81), bySlot.keySet());
-        assertTrue(bySlot.get(54).item().stack().getItemMeta().getLore().stream()
-                .anyMatch(line -> line.contains("Stack value:") && line.contains("4.80 coins")));
-        assertTrue(bySlot.get(81).item().stack().getItemMeta().getLore().stream()
-                .anyMatch(line -> line.contains("Stack value:") && line.contains("16.00 coins")));
-        assertFalse(playerItems[0].getItemMeta().hasLore());
-        assertFalse(playerItems[9].getItemMeta().hasLore());
-        assertFalse(top.get().getItem(0).getItemMeta().hasLore());
-        assertEquals(1, service.quote(player, top.get()).accepted());
         assertTrue(deposits.isEmpty());
-        serverHandle.connection.sent.clear();
-        player.closeInventory();
-        tick();
-        assertTrue(serverHandle.connection.sent.isEmpty());
     }
 
-    @Test public void packetSenderReadsCurrentWindowAndStateOnEveryRefresh() throws Exception {
-        var bridge = new SellMenuPackets.Bridge(player.getClass(), NativeItems.class, NativeSlotPacket.class, NativePacket.class);
-        menu = new SellMenuManager(plugin, bridge);
-        menu.open(player);
-        top.get().setItem(0, stack(Material.STONE, 2));
-        serverHandle.containerMenu.containerId = 23;
-        serverHandle.containerMenu.stateId = 105;
-        refresh();
-        var sent = serverHandle.connection.sent;
-        assertFalse(sent.isEmpty());
-        assertTrue(sent.stream().allMatch(packet -> packet.containerId() == 23 && packet.stateId() == 105));
-        sent.clear();
-        serverHandle.containerMenu.stateId = 106;
-        refresh();
-        assertTrue(sent.stream().allMatch(packet -> packet.stateId() == 106));
-        sent.clear();
-        bridge.send(player, Map.of(0, stack(Material.STONE, 1)));
-        assertEquals(1, sent.size());
-        sent.clear();
-        serverHandle.containerMenu.containerId = 0;
-        bridge.send(player, Map.of(0, stack(Material.STONE, 1)));
-        assertTrue(sent.isEmpty());
-    }
-
-    @Test public void queuedPricePacketsSkipItemsChangedOrRemovedBeforeSending() throws Exception {
-        List<Map<Integer, ItemStack>> sent = new ArrayList<>();
-        menu = new SellMenuManager(plugin, (owner, items) -> sent.add(items));
-        playerItems[9] = stack(Material.STONE, 3);
-        menu.open(player);
-        playerItems[9] = stack(Material.DIAMOND, 1);
-        tick();
-        assertTrue(sent.isEmpty());
-        refresh();
-        assertEquals(1, sent.size());
-        assertEquals(Material.DIAMOND, sent.getFirst().get(54).getType());
-        assertFalse(playerItems[9].getItemMeta().hasLore());
-        sent.clear();
-        click(54, ClickType.LEFT, InventoryAction.NOTHING);
-        tasks.removeFirst().run();
-        playerItems[9] = null;
-        tick();
-        assertTrue(sent.isEmpty());
-    }
-
-    public interface WindowPlayer extends Player { ServerHandle getHandle(); }
-    public static final class ServerHandle {
-        public final ServerContainer containerMenu = new ServerContainer();
-        public final NativeConnection connection = new NativeConnection();
-    }
-    public static final class ServerContainer {
-        public int containerId = 7;
-        public int stateId = 29;
-        public int getStateId() { return stateId; }
-    }
-    public interface NativePacket {}
-    public record NativeItem(ItemStack stack) {}
-    public record NativeSlotPacket(int containerId, int stateId, int slot, NativeItem item) implements NativePacket {}
-    public static final class NativeItems {
-        public static NativeItem asNMSCopy(ItemStack stack) { return new NativeItem(stack.clone()); }
-    }
-    public static final class NativeConnection {
-        final List<NativeSlotPacket> sent = new ArrayList<>();
-        public void send(NativePacket packet) { sent.add((NativeSlotPacket) packet); }
-    }
     @Test public void closeQuitAndShutdownReturnDepositsExactlyOnce() {
         menu.open(player);
         top.get().setItem(0, stack(Material.STONE, 3));
@@ -809,25 +682,20 @@ public class SellMenuTest {
         assertTrue(deposits.isEmpty());
     }
 
-    @Test public void immediatelyConfirmingNewDepositsRequiresReviewingTheirTotalFirst() {
+    @Test public void confirmingRightAfterPlacingItemsSellsThemAtTheCurrentPrice() {
         menu.open(player);
         Inventory opened = top.get();
         click(0, ClickType.LEFT, InventoryAction.PLACE_ALL);
         top.get().setItem(0, stack(Material.STONE, 3));
         click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL);
         tick();
-        assertTrue(deposits.isEmpty());
-        assertEquals(3, top.get().getItem(0).getAmount());
-        assertTrue(messages.stream().anyMatch(message -> message.contains("confirm again")));
-        click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        tick();
         assertEquals(1, deposits.size());
+        assertEquals(4.8, credited, 0.000001);
         assertSame(opened, top.get());
         assertNull(top.get().getItem(0));
-        assertEquals(0, service.quote(player, top.get()).accepted());
+        assertTrue(messages.stream().anyMatch(message -> message.contains("Sold")));
         playerItems[9] = stack(Material.DIAMOND, 2);
         click(54, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        tick();
         click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL);
         tick();
         assertSame(opened, top.get());

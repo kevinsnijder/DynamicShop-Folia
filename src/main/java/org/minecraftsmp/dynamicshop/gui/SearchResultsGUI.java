@@ -101,9 +101,6 @@ public class SearchResultsGUI {
         // when the same search is opened again (for example via Return), or
         // the result items can be removed like items from a normal inventory.
         plugin.getShopListener().registerSearch(player, this);
-
-        // AFTER OPEN: update hover-lore
-        plugin.getShopListener().updatePlayerInventoryLore(player, 2L);
     }
 
     // --------------------------------------------------------

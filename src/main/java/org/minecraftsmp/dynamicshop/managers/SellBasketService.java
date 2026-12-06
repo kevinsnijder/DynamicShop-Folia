@@ -141,6 +141,13 @@ public final class SellBasketService {
                 : ShopDataManager.getTotalVariantSellValue(target.variantId, target.material, target.basePrice, amount, pricedAt);
     }
 
+    /** Prices the deposited items at this moment and sells them under the shop lock, without an earlier quote. */
+    public Result sell(Player player, Inventory inventory) {
+        synchronized (ShopDataManager.class) {
+            return sellUnlocked(player, inventory, quote(player, inventory));
+        }
+    }
+
     /** Re-quotes and pays out under the shop lock so concurrent regions cannot race. */
     public Result sell(Player player, Inventory inventory, Quote approved) {
         synchronized (ShopDataManager.class) {

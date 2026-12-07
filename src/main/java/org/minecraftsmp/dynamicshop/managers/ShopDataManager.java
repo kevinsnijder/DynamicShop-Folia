@@ -1295,13 +1295,35 @@ public class ShopDataManager {
     /**
      * Items players can browse in a category: like getItemsInCategory, but without buy-disabled
      * items when gui.hide-sell-only-items is on. Those stay sellable through /sell and sellall.
+     * All Items (MISC) is sorted alphabetically by the name players see; other categories keep
+     * their config order.
      */
     public static List<Material> getBrowsableItemsInCategory(ItemCategory cat) {
         List<Material> result = getItemsInCategory(cat);
         if (ConfigCacheManager.hideSellOnlyItems) {
             result.removeIf(ShopDataManager::isBuyDisabled);
         }
+        if (cat == ItemCategory.MISC) {
+            sortByDisplayName(result);
+        }
         return result;
+    }
+
+    /**
+     * Sorts materials A-Z by their visible shop name (case-insensitive), with the material name as
+     * a tie-breaker so the order is stable.
+     */
+    static void sortByDisplayName(List<Material> materials) {
+        Map<Material, String> names = new HashMap<>();
+        for (Material mat : materials) {
+            names.put(
+                    mat,
+                    org.minecraftsmp.dynamicshop.util.ShopItemNames.getDisplayName(mat)
+                            .toLowerCase(Locale.ROOT));
+        }
+        materials.sort(
+                Comparator.comparing((Material mat) -> names.get(mat))
+                        .thenComparing(Material::name));
     }
 
     /**

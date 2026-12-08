@@ -28,7 +28,37 @@ public class ShopDataManager {
             boolean disableBuy,
             boolean disableSell,
             ItemCategory categoryOverride,
-            Double stockRate) { // Per-item rate override (null = use global)
+            Double stockRate, // Per-item rate override (null = use global)
+            double buyMultiplier) {
+
+        /** An item without a buy multiplier: buying and selling share the base price. */
+        public ShopItemConfig(
+                double basePrice,
+                Double maxStock,
+                Double minStock,
+                Integer maxStockStorage,
+                Integer minStockStorage,
+                boolean disableBuy,
+                boolean disableSell,
+                ItemCategory categoryOverride,
+                Double stockRate) {
+            this(
+                    basePrice,
+                    maxStock,
+                    minStock,
+                    maxStockStorage,
+                    minStockStorage,
+                    disableBuy,
+                    disableSell,
+                    categoryOverride,
+                    stockRate,
+                    1.0);
+        }
+
+        /** Keeps the multiplier finite and at least 1, so buying never costs less than selling pays. */
+        public ShopItemConfig {
+            buyMultiplier = Double.isFinite(buyMultiplier) && buyMultiplier > 1.0 ? buyMultiplier : 1.0;
+        }
     }
 
     public static final Map<Material, ShopItemConfig> itemConfigs = new ConcurrentHashMap<>();
@@ -171,6 +201,7 @@ public class ShopDataManager {
             boolean disableBuy = data.getBoolean("disable-buy", false);
             boolean disableSell = data.getBoolean("disable-sell", false);
             Double stockRate = data.contains("rate") ? data.getDouble("rate") : null;
+            double buyMultiplier = data.getDouble("buy-multiplier", 1.0);
 
             // Load category override
             ItemCategory overrideCat = null;
@@ -199,7 +230,8 @@ public class ShopDataManager {
                             disableBuy,
                             disableSell,
                             overrideCat,
-                            stockRate);
+                            stockRate,
+                            buyMultiplier);
             itemConfigs.put(mat, config);
             configOrder.putIfAbsent(mat, configOrder.size());
 
@@ -564,7 +596,8 @@ public class ShopDataManager {
                 section.getBoolean("disable-buy"),
                 section.getBoolean("disable-sell"),
                 null,
-                section.contains("stock-rate") ? section.getDouble("stock-rate") : null);
+                section.contains("stock-rate") ? section.getDouble("stock-rate") : null,
+                section.getDouble("buy-multiplier", 1.0));
     }
 
     public static boolean canBuyVariant(String variantId, Material mat, int amount) {
@@ -690,8 +723,10 @@ public class ShopDataManager {
 
         double B = cfg.basePrice;
 
+        double m = cfg.buyMultiplier();
+
         if (!ConfigCacheManager.dynamicPricingEnabled) {
-            return wholeBuy(validQuote(B * amount));
+            return wholeBuy(validQuote(B * amount * m));
         }
 
         double s0 = getStock(mat);
@@ -710,7 +745,7 @@ public class ShopDataManager {
         double a = s0 - amount;
         double b = s0;
 
-        double total = computeBuyIntegral(B, a, b, L, minStock, k, q, t);
+        double total = computeBuyIntegral(B, a, b, L, minStock, k, q, t) * m;
         logDynamicPricing("BUY", mat.name(), B, s0, amount, h, t, k, q, total);
         return wholeBuy(validQuote(total));
     }
@@ -761,9 +796,10 @@ public class ShopDataManager {
         ShopItemConfig cfg = getVariantConfig(variantId, baseMat);
         if (variantId == null || cfg == null || validQuote(basePrice) < 0 || !validQuantity(amount))
             return -1.0;
+        double m = cfg.buyMultiplier();
 
         if (!ConfigCacheManager.dynamicPricingEnabled) {
-            return wholeBuy(validQuote(basePrice * amount));
+            return wholeBuy(validQuote(basePrice * amount * m));
         }
 
         double s0 = getVariantStock(variantId);
@@ -782,7 +818,7 @@ public class ShopDataManager {
         double a = s0 - amount;
         double b = s0;
 
-        double total = computeBuyIntegral(basePrice, a, b, L, minStock, k, q, t);
+        double total = computeBuyIntegral(basePrice, a, b, L, minStock, k, q, t) * m;
         logDynamicPricing("BUY", "variant:" + variantId, basePrice, s0, amount, h, t, k, q, total);
         return wholeBuy(validQuote(total));
     }
@@ -2202,7 +2238,8 @@ public class ShopDataManager {
                             old.disableBuy,
                             old.disableSell,
                             old.categoryOverride,
-                            old.stockRate);
+                            old.stockRate,
+                            old.buyMultiplier());
         }
         itemConfigs.put(mat, newConfig);
 
@@ -2227,7 +2264,8 @@ public class ShopDataManager {
                         disabled,
                         old.disableSell,
                         old.categoryOverride,
-                        old.stockRate);
+                        old.stockRate,
+                        old.buyMultiplier());
         itemConfigs.put(mat, newConfig);
 
         plugin.getConfig().set("items." + mat.name() + ".disable-buy", disabled);
@@ -2250,7 +2288,8 @@ public class ShopDataManager {
                         old.disableBuy,
                         disabled,
                         old.categoryOverride,
-                        old.stockRate);
+                        old.stockRate,
+                        old.buyMultiplier());
         itemConfigs.put(mat, newConfig);
 
         plugin.getConfig().set("items." + mat.name() + ".disable-sell", disabled);
@@ -2273,7 +2312,8 @@ public class ShopDataManager {
                         old.disableBuy(),
                         old.disableSell(),
                         old.categoryOverride(),
-                        old.stockRate());
+                        old.stockRate(),
+                        old.buyMultiplier());
         itemConfigs.put(mat, newConfig);
 
         plugin.getConfig().set("items." + mat.name() + ".max-stock", max);
@@ -2296,7 +2336,8 @@ public class ShopDataManager {
                         old.disableBuy(),
                         old.disableSell(),
                         old.categoryOverride(),
-                        old.stockRate());
+                        old.stockRate(),
+                        old.buyMultiplier());
         itemConfigs.put(mat, newConfig);
 
         plugin.getConfig().set("items." + mat.name() + ".max-stock-storage", max);
@@ -2319,7 +2360,8 @@ public class ShopDataManager {
                         old.disableBuy,
                         old.disableSell,
                         old.categoryOverride,
-                        rate);
+                        rate,
+                        old.buyMultiplier());
         itemConfigs.put(mat, newConfig);
 
         if (rate != null) {

@@ -51,6 +51,7 @@ import org.minecraftsmp.dynamicshop.commands.SellCommand;
 import org.minecraftsmp.dynamicshop.commands.ShopCommand;
 import org.minecraftsmp.dynamicshop.listeners.ShopListener;
 import org.minecraftsmp.dynamicshop.support.BookTestStack;
+import org.minecraftsmp.dynamicshop.support.GearTestStack;
 import org.minecraftsmp.dynamicshop.support.PluginTestFixture;
 import org.minecraftsmp.dynamicshop.transactions.TransactionLogger;
 import static org.junit.Assert.*;
@@ -342,6 +343,28 @@ public class SellMenuTest {
         basket.getItem(0).setAmount(4);
         assertEquals(SellBasketService.Status.CHANGED, service.sell(player, basket, quote).status());
         assertTrue(deposits.isEmpty());
+    }
+
+    @Test @SuppressWarnings("unchecked") public void damagedGearPaysItsDurabilityShareButEnchantedGearStaysRefused() throws Exception {
+        configure(Material.DIAMOND_PICKAXE, 1000, null);
+        var field = ShopDataManager.class.getDeclaredField("itemTemplates");
+        field.setAccessible(true);
+        ((Map<Material, ItemStack>) field.get(null)).put(Material.DIAMOND_PICKAXE, new GearTestStack(Material.DIAMOND_PICKAXE, 0, null));
+        int max = Material.DIAMOND_PICKAXE.getMaxDurability();
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, 0, null));
+        double full = service.quote(player, basket).totals().get("coins");
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, null));
+        var quote = service.quote(player, basket);
+        assertEquals(1, quote.accepted());
+        double share = (max - max * 6 / 10) / (double) max;
+        assertEquals(full * share, quote.totals().get("coins"), 1.0);
+        assertTrue(quote.totals().get("coins") < full);
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, "enchanted"));
+        assertEquals(0, service.quote(player, basket).accepted());
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, null));
+        assertEquals(SellBasketService.Status.SOLD, service.sell(player, basket, service.quote(player, basket)).status());
+        assertNull(basket.getItem(0));
+        assertEquals(1.0, ShopDataManager.getStock(Material.DIAMOND_PICKAXE), 0.0);
     }
 
     @Test public void untradeableAndDisabledItemsAreNeverConsumed() throws Exception {

@@ -25,9 +25,17 @@ public final class SellBasketService {
     public SellBasketService(DynamicShop plugin) { this.plugin = plugin; }
 
     public record Target(Material material, String variantId, String name, double basePrice, String category,
-            EvenMoreFishWrapper.Fish fish) {
+            EvenMoreFishWrapper.Fish fish, int durability, int maxDurability) {
+        public Target(Material material, String variantId, String name, double basePrice, String category, EvenMoreFishWrapper.Fish fish) {
+            this(material, variantId, name, basePrice, category, fish, 0, 0);
+        }
+
+        /** True for a damaged tool or armour piece, which pays its remaining durability share. */
+        public boolean damaged() { return maxDurability > 0 && durability < maxDurability; }
+
         public String key() {
             if (fish != null) return fish.key() + "@" + fish.unitValue();
+            if (damaged()) return material.name() + "@" + durability + "/" + maxDurability;
             return variantId == null ? material.name() : "VARIANT:" + variantId;
         }
     }
@@ -114,7 +122,7 @@ public final class SellBasketService {
     }
 
     private Target target(Player player, ItemStack stack) {
-        if (stack.hasItemMeta() && stack.getItemMeta() instanceof Damageable damage && damage.hasDamage()) return null;
+        if (stack.hasItemMeta() && stack.getItemMeta() instanceof Damageable damage && damage.hasDamage()) return damagedTarget(stack, damage.getDamage());
         var fish = EvenMoreFishWrapper.find(stack);
         if (fish != null) return new Target(stack.getType(), null, fish.name(), fish.unitValue(), "EVENMOREFISH", fish);
         var specials = plugin.getSpecialShopManager();
@@ -135,8 +143,31 @@ public final class SellBasketService {
         return new Target(material, null, ShopItemNames.getDisplayName(material), ShopDataManager.getBasePrice(material), ShopDataManager.detectCategory(material).name(), null);
     }
 
+    /** Prices a damaged plain tool or armour piece; only the damage may differ from the shop's item, so enchanted, renamed or dyed gear stays refused. */
+    private Target damagedTarget(ItemStack stack, int damage) {
+        Material material = stack.getType();
+        int max = material.getMaxDurability();
+        if (max <= 0 || damage <= 0 || damage >= max) return null;
+        if (ShopDataManager.getBasePrice(material) < 0 || ShopDataManager.isItemDisabled(material)
+                || ShopDataManager.isSellDisabled(material)) return null;
+        ItemStack repaired = stack.clone();
+        repaired.setAmount(1);
+        if (!(repaired.getItemMeta() instanceof Damageable meta)) return null;
+        meta.setDamage(0);
+        repaired.setItemMeta(meta);
+        ItemStack template = ShopDataManager.getTemplate(material);
+        if (template == null) template = new ItemStack(material);
+        template = template.clone();
+        template.setAmount(1);
+        if (!repaired.isSimilar(template) || !template.isSimilar(repaired)) return null;
+        return new Target(material, null, ShopItemNames.getDisplayName(material), ShopDataManager.getBasePrice(material),
+                ShopDataManager.detectCategory(material).name(), null, max - damage, max);
+    }
+
     private double value(Target target, int amount, long pricedAt) {
         if (target.fish != null) return target.fish.value(amount);
+        if (target.damaged()) return ShopDataManager.wholeSell(ShopDataManager.getTotalSellValue(target.material, amount, pricedAt)
+                * target.durability / (double) target.maxDurability);
         return target.variantId == null ? ShopDataManager.getTotalSellValue(target.material, amount, pricedAt)
                 : ShopDataManager.getTotalVariantSellValue(target.variantId, target.material, target.basePrice, amount, pricedAt);
     }
@@ -193,7 +224,8 @@ public final class SellBasketService {
                 paidItems += group.amount;
                 if (group.target.fish != null) continue;
                 plugin.getTransactionLogger().log(Transaction.now(player.getName(), Transaction.TransactionType.SELL,
-                        group.target.key(), group.amount, group.value, group.target.category, "sell-menu"));
+                        group.target.damaged() ? group.target.material.name() : group.target.key(), group.amount, group.value,
+                        group.target.category, "sell-menu"));
             }
         }
         return new Result(Status.SOLD, paidItems, Collections.unmodifiableMap(paid));

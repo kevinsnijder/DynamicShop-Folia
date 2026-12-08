@@ -60,6 +60,7 @@ public final class TestRegistryAccess implements RegistryAccess {
             case "typed" -> object;
             case "asMaterial" -> Material.valueOf(key.getKey().toUpperCase(java.util.Locale.ROOT));
             case "getItemMetaClass" -> org.bukkit.inventory.meta.ItemMeta.class;
+            case "getMaxDurability" -> (short) (key.getKey().equals("diamond_pickaxe") ? 1561 : 0);
             case "createItemStack" -> {
                 var item = new BookTestStack(Material.valueOf(key.getKey().toUpperCase(java.util.Locale.ROOT)), Map.of());
                 if (args != null && args.length > 0) item.setAmount((int) args[0]);

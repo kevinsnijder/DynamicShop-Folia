@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.listeners;
 
 import org.bukkit.OfflinePlayer;
+import org.minecraftsmp.dynamicshop.util.ClickGuard;
 import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.minecraftsmp.dynamicshop.DynamicShop;
 import org.minecraftsmp.dynamicshop.gui.PlayerShopBrowserGUI;
@@ -95,6 +96,10 @@ public class PlayerShopListener implements Listener {
         event.setCancelled(true);
         event.setResult(org.bukkit.event.Event.Result.DENY);
         if (event.getClickedInventory() == null) {
+            player.updateInventory();
+            return;
+        }
+        if (!ClickGuard.isPlainClick(event.getClick())) {
             player.updateInventory();
             return;
         }

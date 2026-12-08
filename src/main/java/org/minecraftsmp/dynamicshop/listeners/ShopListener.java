@@ -1,6 +1,7 @@
 package org.minecraftsmp.dynamicshop.listeners;
 
 import org.bukkit.Bukkit;
+import org.minecraftsmp.dynamicshop.util.ClickGuard;
 import org.minecraftsmp.dynamicshop.util.GameModeGuard;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
@@ -199,6 +200,10 @@ public class ShopListener implements Listener {
             e.setCancelled(true);
             e.setResult(org.bukkit.event.Event.Result.DENY);
             if (e.getClickedInventory() == null) {
+                p.updateInventory();
+                return;
+            }
+            if (!ClickGuard.isPlainClick(e.getClick())) {
                 p.updateInventory();
                 return;
             }

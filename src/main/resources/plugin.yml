@@ -15,7 +15,7 @@ commands:
   shop:
     description: Open the dynamic shop GUI
     usage: /shop [<category>|sell [gui|<price>]|sellhand|sellall [hand]]
-    aliases: [ dshop, market ]
+    aliases: [ dshop, market, buy, store ]
     permission: dynamicshop.use
   sell:
     description: Open a deposit menu to sell items to the server shop

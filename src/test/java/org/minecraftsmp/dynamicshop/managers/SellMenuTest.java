@@ -488,6 +488,50 @@ public class SellMenuTest {
         assertTrue(deposits.isEmpty());
     }
 
+    @Test public void theEstimateExplainsWhyItemsStayBehind() throws Exception {
+        configure(Material.STONE, 2, 10);
+        stock(Material.STONE, 4);
+        configure(Material.DIAMOND_PICKAXE, 1000, null);
+        configure(Material.DIRT, 1, 5);
+        stock(Material.DIRT, 5);
+        menu.open(player);
+        Inventory opened = top.get();
+        opened.setItem(0, stack(Material.STONE, 8));
+        opened.setItem(1, stack(Material.STONE, 8));
+        opened.setItem(2, stack(Material.BEDROCK, 2));
+        opened.setItem(3, new GearTestStack(Material.DIAMOND_PICKAXE, 0, "renamed"));
+        opened.setItem(4, stack(Material.DIRT, 7));
+        click(0, ClickType.LEFT, InventoryAction.PLACE_ALL);
+        tick();
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("6x Stone") && line.contains("coins")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("10x Stone") && line.contains("market is full")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("7x Dirt") && line.contains("market is full")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("2x Bedrock") && line.contains("doesn't buy")));
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("1x Diamond Pickaxe") && line.contains("renamed")));
+        assertEquals(1, estimate(opened).stream().filter(line -> line.contains("shared by all players")).count());
+        assertTrue(estimate(opened).stream().anyMatch(line -> line.contains("20 items can't be sold")));
+    }
+
+    @Test @SuppressWarnings("unchecked") public void theUnitPriceIgnoresStockAndFollowsTheItem() throws Exception {
+        configure(Material.DIAMOND_PICKAXE, 1000, null);
+        var field = ShopDataManager.class.getDeclaredField("itemTemplates");
+        field.setAccessible(true);
+        ((Map<Material, ItemStack>) field.get(null)).put(Material.DIAMOND_PICKAXE, new GearTestStack(Material.DIAMOND_PICKAXE, 0, null));
+        var empty = service.unitPrice(stack(Material.STONE, 1));
+        stock(Material.STONE, 5000);
+        assertEquals(1.6, empty.value(), 0.000001);
+        assertEquals(empty, service.unitPrice(stack(Material.STONE, 64)));
+        assertNull(service.unitPrice(stack(Material.BEDROCK, 1)));
+        int max = Material.DIAMOND_PICKAXE.getMaxDurability();
+        assertEquals(800.0 * (max - 100) / max, service.unitPrice(new GearTestStack(Material.DIAMOND_PICKAXE, 100, null)).value(), 0.000001);
+        assertNull(service.unitPrice(new GearTestStack(Material.DIAMOND_PICKAXE, 0, "renamed")));
+    }
+
+    @Test public void sellableItemsGetNoRefusal() {
+        basket.setItem(0, stack(Material.STONE, 3));
+        assertNull(service.quote(player, basket).lines().getFirst().refusal());
+    }
+
     @Test public void switchingToCreativeOrSpectatorClosesTheMenuAndReturnsDeposits() {
         menu.open(player);
         Inventory opened = top.get();

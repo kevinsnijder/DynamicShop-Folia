@@ -26,6 +26,8 @@ messages:
   sellall-usage: "&cUsage: /shop sellall [hand]"
 
   # Deposit sell menu (items keep their original metadata)
+  item-price: "&7Sells for up to &f{price}"
+  item-price-fixed: "&7Sells for &f{price}"
   sell-gui-title: "&8Sell Items"
   sell-gui-unavailable: "&cThe sell menu is disabled or you do not have permission to use it."
   sell-gui-accept: "&a&lConfirm sale"
@@ -37,6 +39,13 @@ messages:
   sell-gui-estimate-more: "&7...and {count} more"
   sell-gui-estimate-total: "&7Total: &a{price}"
   sell-gui-estimate-unsellable: "&c{count} items can't be sold and will be returned."
+  sell-gui-refused-line: "&7{amount}x {item}: &c{reason}"
+  sell-gui-refused-not-bought: "the shop doesn't buy this"
+  sell-gui-refused-changed: "renamed, dyed or special items aren't bought"
+  sell-gui-refused-filled: "empty it first"
+  sell-gui-refused-full: "the market is full"
+  sell-gui-refused-no-price: "no price right now"
+  sell-gui-refused-full-note: "&7The market is shared by all players; room comes back over time."
   sell-gui-estimate-note: "&7This is an estimate: the final price is worked out when you confirm."
   sell-gui-empty: "&7Place items in the empty slots above."
   sell-gui-tax-note: "&7Prices include sell tax."

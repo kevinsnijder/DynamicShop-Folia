@@ -9,9 +9,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 import org.bukkit.Material;
+import org.bukkit.block.Container;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.Repairable;
@@ -41,7 +44,10 @@ public final class SellBasketService {
             return variantId == null ? material.name() : "VARIANT:" + variantId;
         }
     }
-    public record Line(int slot, ItemStack original, Target target, int accepted, double value, String currency, String reason) {}
+    /** Why a deposited stack is refused, completely or for the part that no longer fits. */
+    public enum Refusal { NOT_BOUGHT, CHANGED, FILLED, MARKET_FULL, NO_PRICE }
+    /** A deposited stack; refusal is null when the whole stack can be sold. */
+    public record Line(int slot, ItemStack original, Target target, int accepted, double value, String currency, Refusal refusal) {}
     public record Group(Target target, int amount, double value, String currency) {}
     public record Quote(List<Line> lines, List<Group> groups, Map<String, Double> totals, int accepted, long pricedAt) {
         public boolean matches(Quote other) {
@@ -51,7 +57,7 @@ public final class SellBasketService {
                 if (a.slot != b.slot || a.accepted != b.accepted || a.original.getAmount() != b.original.getAmount()
                         || !a.original.isSimilar(b.original) || !b.original.isSimilar(a.original)
                         || Double.compare(a.value, b.value) != 0 || !Objects.equals(a.currency, b.currency)
-                        || !Objects.equals(a.reason, b.reason)
+                        || a.refusal != b.refusal
                         || !Objects.equals(a.target == null ? null : a.target.key(), b.target == null ? null : b.target.key())) return false;
             }
             return true;
@@ -75,7 +81,7 @@ public final class SellBasketService {
             ItemStack stack = inventory.getItem(slot);
             if (stack == null || stack.getType() == Material.AIR || stack.getAmount() <= 0) continue;
             Target target = target(player, stack);
-            Line line = new Line(slot, stack.clone(), target, 0, 0, null, "This item cannot be sold");
+            Line line = new Line(slot, stack.clone(), target, 0, 0, null, target == null ? refusal(stack) : null);
             if (target == null) lines.add(line);
             else candidates.computeIfAbsent(target.key(), key -> new ArrayList<>()).add(line);
         }
@@ -104,12 +110,12 @@ public final class SellBasketService {
                 double stackValue = next - previous;
                 if (!Double.isFinite(stackValue) || stackValue < 0) valid = false;
                 allocations.add(new Line(line.slot, line.original, target, take, stackValue, currency,
-                        take < line.original.getAmount() ? "Shop storage limit; leftovers will be returned" : ""));
+                        take < line.original.getAmount() ? Refusal.MARKET_FULL : null));
                 previous = next;
                 remaining -= take;
             }
             if (!valid) {
-                for (Line line : stacks) lines.add(new Line(line.slot, line.original, target, 0, 0, currency, "Sell price unavailable"));
+                for (Line line : stacks) lines.add(new Line(line.slot, line.original, target, 0, 0, currency, Refusal.NO_PRICE));
             } else {
                 lines.addAll(allocations);
                 if (amount > 0) {
@@ -134,6 +140,50 @@ public final class SellBasketService {
             return new Target(stack.getType(), custom.getId(), specials.getDisplayName(custom), custom.getPrice(), custom.getCategory().name(), null);
         }
         return plainTarget(stack);
+    }
+
+    /** What one item pays before the market moves its price; fixed for items the market doesn't move. */
+    public record UnitPrice(double value, String currency, boolean fixed) {}
+
+    /**
+     * The price of one item at its configured base, after tax and at its durability share, or null when the sell menu
+     * refuses it. It ignores stock, so equal items always get the same answer until the settings change.
+     */
+    public UnitPrice unitPrice(ItemStack stack) {
+        var fish = EvenMoreFishWrapper.find(stack);
+        String currency = plugin.getEconomyManager().getCurrency(stack.getType());
+        if (fish != null) return new UnitPrice(fish.unitValue(), currency, true);
+        var specials = plugin.getSpecialShopManager();
+        var custom = specials == null || !stack.hasItemMeta() ? null : specials.findTradeItem(stack);
+        double value;
+        if (custom != null) {
+            if (specials.isTradeDisabled(custom.getId(), "disabled") || specials.isTradeDisabled(custom.getId(), "disable-sell")) return null;
+            value = custom.getPrice();
+        } else {
+            Target target = plainTarget(stack);
+            if (target == null) return null;
+            value = target.damaged() ? target.basePrice * target.durability / target.maxDurability : target.basePrice;
+        }
+        value = ShopDataManager.wholeSell(ShopDataManager.applySellTax(value, ConfigCacheManager.sellTaxPercent));
+        return value > 0 ? new UnitPrice(value, currency, false) : null;
+    }
+
+    /** Explains why target() found no price for this stack. */
+    private Refusal refusal(ItemStack stack) {
+        Material material = stack.getType();
+        var specials = plugin.getSpecialShopManager();
+        if (ShopDataManager.isItemDisabled(material) || ShopDataManager.isSellDisabled(material)
+                || (specials != null && specials.findTradeItem(stack) != null)) return Refusal.NOT_BOUGHT;
+        return filled(stack) ? Refusal.FILLED : Refusal.CHANGED;
+    }
+
+    /** True for a shulker box, bundle or other container item that still holds something. */
+    private static boolean filled(ItemStack stack) {
+        if (!stack.hasItemMeta()) return false;
+        ItemMeta meta = stack.getItemMeta();
+        if (meta instanceof BundleMeta bundle) return bundle.hasItems();
+        return meta instanceof BlockStateMeta block && block.hasBlockState()
+                && block.getBlockState() instanceof Container container && !container.getSnapshotInventory().isEmpty();
     }
 
     /**

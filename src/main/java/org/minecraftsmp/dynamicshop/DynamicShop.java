@@ -30,6 +30,7 @@ public class DynamicShop extends JavaPlugin {
     private ProtocolShopManager protocolShopManager;
     private ShopListener shopListener;
     private SellMenuManager sellMenuManager;
+    private org.minecraftsmp.dynamicshop.prices.InventoryPrices inventoryPrices;
     private SpecialShopManager specialShopManager;
     private TransactionLogger transactionLogger;
     private org.minecraftsmp.dynamicshop.metrics.FeatureMetrics featureMetrics;
@@ -187,6 +188,9 @@ public class DynamicShop extends JavaPlugin {
         sellMenuManager = new SellMenuManager(this);
         Bukkit.getPluginManager().registerEvents(sellMenuManager, this);
 
+        inventoryPrices = new org.minecraftsmp.dynamicshop.prices.InventoryPrices(this);
+        Bukkit.getPluginManager().registerEvents(inventoryPrices, this);
+
         // Register player shop listener
         this.playerShopListener = new PlayerShopListener(this);
         getServer().getPluginManager().registerEvents(playerShopListener, this);
@@ -226,6 +230,7 @@ public class DynamicShop extends JavaPlugin {
     @Override
     public void onDisable() {
 
+        if (inventoryPrices != null) inventoryPrices.shutdown();
         if (sellMenuManager != null) sellMenuManager.shutdown();
 
         // Cancel timer to prevent memory leak
@@ -298,6 +303,7 @@ public class DynamicShop extends JavaPlugin {
             restockManager.reload();
         }
         initializeShopDialogManager();
+        if (inventoryPrices != null) inventoryPrices.reload();
     }
 
     // ------------------------------------------------------------------------

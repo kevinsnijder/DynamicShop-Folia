@@ -875,7 +875,7 @@ public class ShopDataManager {
         return Double.isFinite(tax) && tax >= 0 && tax <= 1;
     }
 
-    private static double applySellTax(double gross, double tax) {
+    static double applySellTax(double gross, double tax) {
         if (validQuote(gross) < 0) return -1.0;
         // Decimal subtraction prevents 80% tax leaving 0.19999999999999996.
         // Preserve sub-cent currencies rather than imposing two-decimal rounding.

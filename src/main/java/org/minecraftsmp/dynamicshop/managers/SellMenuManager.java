@@ -2,6 +2,7 @@ package org.minecraftsmp.dynamicshop.managers;
 
 import java.util.ArrayList;
 import org.minecraftsmp.dynamicshop.util.GameModeGuard;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +29,7 @@ import org.minecraftsmp.dynamicshop.util.FoliaScheduler;
 import org.minecraftsmp.dynamicshop.DynamicShop;
 import org.minecraftsmp.dynamicshop.util.PaperCompat;
 import org.minecraftsmp.dynamicshop.util.ShopItemBuilder;
+import org.minecraftsmp.dynamicshop.util.ShopItemNames;
 
 /**
  * A real deposit inventory whose buttons are drawn once. The middle button shows an estimate that is
@@ -102,14 +104,49 @@ public final class SellMenuManager implements Listener {
             lore.add(text("sell-gui-estimate-total", "&7Total: &a{price}", Map.of("price", plugin.getEconomyManager().format(total.getValue(), total.getKey()))));
         int deposited = quote.lines().stream().mapToInt(line -> line.original().getAmount()).sum();
         if (deposited == 0) lore.add(text("sell-gui-empty", "&7Place items in the empty slots above.", Map.of()));
-        else if (deposited > quote.accepted())
+        else if (deposited > quote.accepted()) {
             lore.add(text("sell-gui-estimate-unsellable", "&c{count} items can't be sold and will be returned.", Map.of("count", String.valueOf(deposited - quote.accepted()))));
+            addRefusals(lore, quote);
+        }
         lore.add(text("sell-gui-estimate-note", "&7This is an estimate: the final price is worked out when you confirm.", Map.of()));
         lore.add(text("sell-gui-tax-note", "&7Prices include sell tax.", Map.of()));
         lore.removeIf(String::isEmpty);
         session.inventory.setItem(TOTAL, org.minecraftsmp.dynamicshop.util.GuiTheme.button(plugin, session.owner,
                 text("sell-gui-estimate", "&e&lEstimated worth", Map.of()), "moonstone_total_button", Material.PAPER,
                 lore.toArray(String[]::new)));
+    }
+
+    private record Refused(String name, SellBasketService.Refusal refusal) {}
+
+    /** Lists what stays behind and why, one line per item and reason. */
+    private void addRefusals(List<String> lore, SellBasketService.Quote quote) {
+        Map<Refused, Integer> refused = new LinkedHashMap<>();
+        for (var line : quote.lines()) {
+            if (line.refusal() == null) continue;
+            String name = line.target() == null ? ShopItemNames.getDisplayName(line.original().getType()) : line.target().name();
+            refused.merge(new Refused(name, line.refusal()), line.original().getAmount() - line.accepted(), Integer::sum);
+        }
+        int shown = 0;
+        for (var entry : refused.entrySet()) {
+            if (shown == ESTIMATE_LINES) break;
+            lore.add(text("sell-gui-refused-line", "&7{amount}x {item}: &c{reason}", Map.of("amount", String.valueOf(entry.getValue()),
+                    "item", entry.getKey().name(), "reason", reason(entry.getKey().refusal()))));
+            shown++;
+        }
+        if (refused.size() > shown)
+            lore.add(text("sell-gui-estimate-more", "&7...and {count} more", Map.of("count", String.valueOf(refused.size() - shown))));
+        if (refused.keySet().stream().anyMatch(item -> item.refusal() == SellBasketService.Refusal.MARKET_FULL))
+            lore.add(text("sell-gui-refused-full-note", "&7The market is shared by all players; room comes back over time.", Map.of()));
+    }
+
+    private String reason(SellBasketService.Refusal refusal) {
+        return switch (refusal) {
+            case NOT_BOUGHT -> text("sell-gui-refused-not-bought", "the shop doesn't buy this", Map.of());
+            case CHANGED -> text("sell-gui-refused-changed", "renamed, dyed or special items aren't bought", Map.of());
+            case FILLED -> text("sell-gui-refused-filled", "empty it first", Map.of());
+            case MARKET_FULL -> text("sell-gui-refused-full", "the market is full", Map.of());
+            case NO_PRICE -> text("sell-gui-refused-no-price", "no price right now", Map.of());
+        };
     }
 
     /** Re-estimates once on the next tick, however many changes arrive before it. */
@@ -121,6 +158,8 @@ public final class SellMenuManager implements Listener {
             if (!session.closed && !session.processing) drawEstimate(session);
         });
     }
+
+    public boolean isSellMenu(Inventory inventory) { return inventory.getHolder() instanceof Session; }
 
     private Session session(Inventory inventory) {
         if (!(inventory.getHolder() instanceof Session candidate)) return null;

@@ -65,6 +65,7 @@ public final class BookTestStack extends ItemStack {
         return PluginTestFixture.proxy(EnchantmentStorageMeta.class, (object, method, args) -> switch (method.getName()) {
             case "getStoredEnchants" -> Map.copyOf(state.enchantments);
             case "hasStoredEnchants" -> !state.enchantments.isEmpty();
+            case "hasEnchants" -> false;
             case "hasStoredEnchant" -> state.enchantments.containsKey(args[0]);
             case "getStoredEnchantLevel" -> state.enchantments.getOrDefault(args[0], 0);
             case "hasDisplayName" -> state.displayName != null;

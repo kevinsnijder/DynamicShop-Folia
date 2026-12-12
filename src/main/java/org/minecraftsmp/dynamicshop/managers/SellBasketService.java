@@ -13,6 +13,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.Repairable;
 import org.minecraftsmp.dynamicshop.DynamicShop;
 import org.minecraftsmp.dynamicshop.transactions.Transaction;
 import org.minecraftsmp.dynamicshop.util.ShopItemNames;
@@ -122,7 +124,7 @@ public final class SellBasketService {
     }
 
     private Target target(Player player, ItemStack stack) {
-        if (stack.hasItemMeta() && stack.getItemMeta() instanceof Damageable damage && damage.hasDamage()) return damagedTarget(stack, damage.getDamage());
+        if (stack.hasItemMeta() && stack.getItemMeta() instanceof Damageable damage && damage.hasDamage()) return plainTarget(stack);
         var fish = EvenMoreFishWrapper.find(stack);
         if (fish != null) return new Target(stack.getType(), null, fish.name(), fish.unitValue(), "EVENMOREFISH", fish);
         var specials = plugin.getSpecialShopManager();
@@ -131,37 +133,44 @@ public final class SellBasketService {
             if (!specials.canTrade(player, custom.getId(), false)) return null;
             return new Target(stack.getType(), custom.getId(), specials.getDisplayName(custom), custom.getPrice(), custom.getCategory().name(), null);
         }
-        Material material = stack.getType();
-        if (ShopDataManager.getBasePrice(material) < 0 || ShopDataManager.isItemDisabled(material)
-                || ShopDataManager.isSellDisabled(material)) return null;
-        ItemStack template = ShopDataManager.getTemplate(material);
-        if (template == null) template = new ItemStack(material);
-        ItemStack single = stack.clone();
-        single.setAmount(1);
-        template.setAmount(1);
-        if (!single.isSimilar(template) || !template.isSimilar(single)) return null;
-        return new Target(material, null, ShopItemNames.getDisplayName(material), ShopDataManager.getBasePrice(material), ShopDataManager.detectCategory(material).name(), null);
+        return plainTarget(stack);
     }
 
-    /** Prices a damaged plain tool or armour piece; only the damage may differ from the shop's item, so enchanted, renamed or dyed gear stays refused. */
-    private Target damagedTarget(ItemStack stack, int damage) {
+    /**
+     * Prices a regular shop item. Damage, enchantments and the anvil repair cost are ignored, so worn or enchanted gear
+     * sells like the plain item (worn gear at its remaining durability share); renamed, dyed or trimmed items stay refused.
+     */
+    private Target plainTarget(ItemStack stack) {
         Material material = stack.getType();
-        int max = material.getMaxDurability();
-        if (max <= 0 || damage <= 0 || damage >= max) return null;
         if (ShopDataManager.getBasePrice(material) < 0 || ShopDataManager.isItemDisabled(material)
                 || ShopDataManager.isSellDisabled(material)) return null;
-        ItemStack repaired = stack.clone();
-        repaired.setAmount(1);
-        if (!(repaired.getItemMeta() instanceof Damageable meta)) return null;
-        meta.setDamage(0);
-        repaired.setItemMeta(meta);
+        int damage = stack.hasItemMeta() && stack.getItemMeta() instanceof Damageable worn && worn.hasDamage() ? worn.getDamage() : 0;
+        int max = material.getMaxDurability();
+        if (damage > 0 && (max <= 0 || damage >= max)) return null;
+        ItemStack plain = plainCopy(stack);
         ItemStack template = ShopDataManager.getTemplate(material);
-        if (template == null) template = new ItemStack(material);
-        template = template.clone();
+        template = template == null ? new ItemStack(material) : template.clone();
         template.setAmount(1);
-        if (!repaired.isSimilar(template) || !template.isSimilar(repaired)) return null;
-        return new Target(material, null, ShopItemNames.getDisplayName(material), ShopDataManager.getBasePrice(material),
-                ShopDataManager.detectCategory(material).name(), null, max - damage, max);
+        if (!plain.isSimilar(template) || !template.isSimilar(plain)) return null;
+        String name = ShopItemNames.getDisplayName(material);
+        String category = ShopDataManager.detectCategory(material).name();
+        double base = ShopDataManager.getBasePrice(material);
+        return damage > 0 ? new Target(material, null, name, base, category, null, max - damage, max)
+                : new Target(material, null, name, base, category, null);
+    }
+
+    /** One copy of the stack without damage, enchantments or anvil repair cost. */
+    private static ItemStack plainCopy(ItemStack stack) {
+        ItemStack plain = stack.clone();
+        plain.setAmount(1);
+        if (!plain.hasItemMeta()) return plain;
+        ItemMeta meta = plain.getItemMeta();
+        if (meta == null) return plain;
+        if (meta instanceof Damageable worn) worn.setDamage(0);
+        if (meta.hasEnchants()) meta.removeEnchantments();
+        if (meta instanceof Repairable repairable && repairable.hasRepairCost()) repairable.setRepairCost(0);
+        plain.setItemMeta(meta);
+        return plain;
     }
 
     private double value(Target target, int amount, long pricedAt) {

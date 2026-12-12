@@ -6,10 +6,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 
-/** A tool or armour piece with damage and an optional extra (enchantment, name) marker, without a server's CraftItemStack. */
+/**
+ * A tool or armour piece with damage and an optional extra marker, without a server's CraftItemStack.
+ * The marker "enchanted" behaves like enchantments (removeEnchantments clears it); any other marker, such as a name, stays.
+ */
 public final class GearTestStack extends ItemStack {
+    public static final String ENCHANTED = "enchanted";
     private final Material material;
-    private final String extra;
+    private String extra;
     private int damage;
     private int amount = 1;
 
@@ -25,11 +29,12 @@ public final class GearTestStack extends ItemStack {
     @Override public void setAmount(int amount) { this.amount = amount; }
     @Override public int getMaxStackSize() { return 1; }
     @Override public boolean hasItemMeta() { return true; }
-    @Override public ItemMeta getItemMeta() { return metadata(new int[] { damage }); }
+    @Override public ItemMeta getItemMeta() { return metadata(new Object[] { damage, extra }); }
 
     @Override
     public boolean setItemMeta(ItemMeta meta) {
         damage = ((Damageable) meta).getDamage();
+        extra = ((Damageable) meta).hasEnchants() ? ENCHANTED : ((Damageable) meta).hasCustomName() ? extra : null;
         return true;
     }
 
@@ -46,15 +51,21 @@ public final class GearTestStack extends ItemStack {
         return false;
     }
 
-    private static Damageable metadata(int[] state) {
+    private static Damageable metadata(Object[] state) {
         return PluginTestFixture.proxy(Damageable.class, (object, method, args) -> switch (method.getName()) {
-            case "hasDamage" -> state[0] > 0;
+            case "hasDamage" -> (Integer) state[0] > 0;
             case "getDamage" -> state[0];
             case "setDamage" -> {
                 state[0] = (Integer) args[0];
                 yield null;
             }
-            case "clone" -> metadata(new int[] { state[0] });
+            case "hasEnchants" -> ENCHANTED.equals(state[1]);
+            case "removeEnchantments" -> {
+                if (ENCHANTED.equals(state[1])) state[1] = null;
+                yield null;
+            }
+            case "hasCustomName" -> state[1] != null && !ENCHANTED.equals(state[1]);
+            case "clone" -> metadata(new Object[] { state[0], state[1] });
             default -> {
                 if (method.getReturnType() == boolean.class) yield false;
                 if (method.getReturnType().isPrimitive()) throw new AssertionError("Unexpected gear metadata operation: " + method.getName());

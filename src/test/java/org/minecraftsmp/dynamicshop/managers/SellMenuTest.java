@@ -345,7 +345,7 @@ public class SellMenuTest {
         assertTrue(deposits.isEmpty());
     }
 
-    @Test @SuppressWarnings("unchecked") public void damagedGearPaysItsDurabilityShareButEnchantedGearStaysRefused() throws Exception {
+    @Test @SuppressWarnings("unchecked") public void wornAndEnchantedGearSellLikePlainGearButRenamedGearStaysRefused() throws Exception {
         configure(Material.DIAMOND_PICKAXE, 1000, null);
         var field = ShopDataManager.class.getDeclaredField("itemTemplates");
         field.setAccessible(true);
@@ -353,15 +353,20 @@ public class SellMenuTest {
         int max = Material.DIAMOND_PICKAXE.getMaxDurability();
         basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, 0, null));
         double full = service.quote(player, basket).totals().get("coins");
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, 0, GearTestStack.ENCHANTED));
+        assertEquals(1, service.quote(player, basket).accepted());
+        assertEquals(full, service.quote(player, basket).totals().get("coins"), 0.0);
         basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, null));
         var quote = service.quote(player, basket);
         assertEquals(1, quote.accepted());
         double share = (max - max * 6 / 10) / (double) max;
         assertEquals(full * share, quote.totals().get("coins"), 1.0);
         assertTrue(quote.totals().get("coins") < full);
-        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, "enchanted"));
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, GearTestStack.ENCHANTED));
+        assertEquals(quote.totals().get("coins"), service.quote(player, basket).totals().get("coins"), 0.0);
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, "renamed"));
         assertEquals(0, service.quote(player, basket).accepted());
-        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, null));
+        basket.setItem(0, new GearTestStack(Material.DIAMOND_PICKAXE, max * 6 / 10, GearTestStack.ENCHANTED));
         assertEquals(SellBasketService.Status.SOLD, service.sell(player, basket, service.quote(player, basket)).status());
         assertNull(basket.getItem(0));
         assertEquals(1.0, ShopDataManager.getStock(Material.DIAMOND_PICKAXE), 0.0);

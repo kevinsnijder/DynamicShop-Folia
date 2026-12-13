@@ -168,11 +168,15 @@ public final class InventoryPrices implements Listener {
             super.write(context, sent, promise);
         }
 
-        /** A creative client may still hold an item with a price line from just before the switch; take it off again. */
+        /**
+         * A creative client may still hold an item with a price line from just before the switch; take it off again.
+         * Clicks report the client's copy of each slot, price line included, so the server is told that copy is current.
+         */
         @Override public void channelRead(ChannelHandlerContext context, Object packet) throws Exception {
             Object received = packet;
             try {
                 if (packets.isCreativeSlot(packet)) received = packets.mapItem(packet, PriceLore::strip);
+                else if (enabled && !broken && !creative && packets.isClick(packet)) received = packets.acceptChanged(packet, InventoryPrices.this::withPrice);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
                 fail(ex);
             }

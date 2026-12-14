@@ -26,7 +26,7 @@ messages:
   sellall-usage: "&cUsage: /shop sellall [hand]"
 
   # Deposit sell menu (items keep their original metadata)
-  item-price: "&7Sells for up to &f{price}"
+  item-price: "&7Base price: &f{price}"
   item-price-fixed: "&7Sells for &f{price}"
   sell-gui-title: "&8Sell Items"
   sell-gui-unavailable: "&cThe sell menu is disabled or you do not have permission to use it."

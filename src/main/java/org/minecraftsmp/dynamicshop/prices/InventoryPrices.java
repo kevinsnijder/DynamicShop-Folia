@@ -139,7 +139,7 @@ public final class InventoryPrices implements Listener {
         String amount = plugin.getEconomyManager().format(price.value(), price.currency());
         String text = price.fixed()
                 ? plugin.getMessageManager().getMessage("item-price-fixed", Map.of("price", amount), "&7Sells for &f{price}")
-                : plugin.getMessageManager().getMessage("item-price", Map.of("price", amount), "&7Sells for up to &f{price}");
+                : plugin.getMessageManager().getMessage("item-price", Map.of("price", amount), "&7Base price: &f{price}");
         return PriceLore.mark(MessageManager.parseComponent(text == null ? "" : text).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
     }
 
